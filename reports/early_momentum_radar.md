@@ -1,195 +1,193 @@
 # Early Momentum Radar — Trading OS v12
 
 - **Mode:** EARLY_WATCH
-- **Generated:** 2026-11-27 20:56:37 IST
+- **Generated:** 2026-11-30 22:46:12 IST
 - **Universe / valid histories:** 501 / 491
-- **Candidates:** 30 (FIRST-CANDLE 6; PRE-BREAKOUT 8; EARLY WATCH 16; RETEST 0)
+- **Candidates:** 30 (FIRST-CANDLE 24; PRE-BREAKOUT 6; EARLY WATCH 0; RETEST 0)
 - **Data note:** yfinance daily OHLCV is not a guaranteed real-time broker feed; intraday snapshots may be delayed or provisional.
 - **Anti-chase:** candidates above +2.5% from 20-day resistance or >8% above EMA20 are excluded.
 
-## ⚡ First-Candle Breakout (6)
+## ⚡ First-Candle Breakout (24)
 
-### 1. PTCIL — score 88.0
-- Price ₹25460.00; resistance ₹25415.00; breakout distance +0.18%
-- RSI 63.6; RVOL 1.53; RS vs Nifty +9.23%; extension 4.67%; 52W-high room 2.5%
-- Reference entry ₹25460.00; reference stop ₹24189.64; risk 4.99%
+### 1. MANKIND — score 86.0
+- Price ₹2730.00; resistance ₹2714.00; breakout distance +0.59%
+- RSI 68.2; RVOL 2.93; RS vs Nifty +4.25%; extension 4.66%; 52W-high room 0.5%
+- Reference entry ₹2730.00; reference stop ₹2635.51; risk 3.46%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 2. BEL — score 74.0
-- Price ₹411.45; resistance ₹410.00; breakout distance +0.35%
-- RSI 64.9; RVOL 1.51; RS vs Nifty -6.03%; extension 3.79%; 52W-high room 14.9%
-- Reference entry ₹411.45; reference stop ₹398.98; risk 3.03%
+### 2. LTTS — score 83.0
+- Price ₹4418.80; resistance ₹4347.40; breakout distance +1.64%
+- RSI 67.6; RVOL 2.66; RS vs Nifty +14.47%; extension 6.45%; 52W-high room 5.2%
+- Reference entry ₹4418.80; reference stop ₹4216.71; risk 4.57%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 3. AETHER — score 72.0
-- Price ₹1761.40; resistance ₹1731.80; breakout distance +1.71%
-- RSI 61.9; RVOL 1.23; RS vs Nifty -2.11%; extension 7.26%; 52W-high room 3.0%
-- Reference entry ₹1761.40; reference stop ₹1650.96; risk 6.27%
+### 3. TECHM — score 81.0
+- Price ₹950.50; resistance ₹934.70; breakout distance +1.69%
+- RSI 67.9; RVOL 1.15; RS vs Nifty +9.14%; extension 6.54%; 52W-high room 0.0%
+- Reference entry ₹950.50; reference stop ₹911.33; risk 4.12%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 4. AEGISLOG — score 67.0
-- Price ₹1297.90; resistance ₹1269.00; breakout distance +2.28%
-- RSI 57.4; RVOL 1.10; RS vs Nifty -5.26%; extension 6.43%; 52W-high room 17.8%
-- Reference entry ₹1297.90; reference stop ₹1199.60; risk 7.57%
+### 4. ETERNAL — score 81.0
+- Price ₹381.80; resistance ₹378.00; breakout distance +1.01%
+- RSI 67.1; RVOL 1.36; RS vs Nifty +7.77%; extension 5.94%; 52W-high room 0.0%
+- Reference entry ₹381.80; reference stop ₹365.62; risk 4.24%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 5. SRF — score 66.0
-- Price ₹2559.50; resistance ₹2553.40; breakout distance +0.24%
-- RSI 64.5; RVOL 1.74; RS vs Nifty -7.10%; extension 3.08%; 52W-high room 22.3%
-- Reference entry ₹2559.50; reference stop ₹2477.34; risk 3.21%
+### 5. SHREECEM — score 81.0
+- Price ₹26185.00; resistance ₹25675.00; breakout distance +1.99%
+- RSI 71.4; RVOL 1.73; RS vs Nifty +4.27%; extension 5.62%; 52W-high room 7.0%
+- Reference entry ₹26185.00; reference stop ₹25318.53; risk 3.31%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 6. DATAPATTNS — score 65.0
-- Price ₹4336.90; resistance ₹4324.40; breakout distance +0.29%
-- RSI 58.7; RVOL 2.59; RS vs Nifty -12.15%; extension 4.83%; 52W-high room 15.3%
-- Reference entry ₹4336.90; reference stop ₹4077.41; risk 5.98%
+### 6. NTPC — score 81.0
+- Price ₹335.35; resistance ₹333.85; breakout distance +0.45%
+- RSI 65.2; RVOL 2.75; RS vs Nifty -4.07%; extension 4.76%; 52W-high room 21.1%
+- Reference entry ₹335.35; reference stop ₹323.71; risk 3.47%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-## 🚀 Pre-Breakout (8)
-
-### 1. MANKIND — score 90.0
-- Price ₹2689.40; resistance ₹2705.00; breakout distance -0.58%
-- RSI 65.0; RVOL 0.73; RS vs Nifty +6.94%; extension 3.62%; 52W-high room 0.9%
-- Reference entry ₹2689.40; reference stop ₹2595.44; risk 3.49%
+### 7. PHOENIXLTD — score 80.0
+- Price ₹2331.60; resistance ₹2327.90; breakout distance +0.16%
+- RSI 68.5; RVOL 2.88; RS vs Nifty +14.28%; extension 6.48%; 52W-high room 0.0%
+- Reference entry ₹2331.60; reference stop ₹2224.30; risk 4.60%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 2. ACUTAAS — score 86.0
-- Price ₹4075.00; resistance ₹4130.00; breakout distance -1.33%
-- RSI 64.7; RVOL 0.67; RS vs Nifty +18.35%; extension 5.31%; 52W-high room 1.4%
-- Reference entry ₹4075.00; reference stop ₹3838.76; risk 5.80%
+### 8. GLAND — score 79.0
+- Price ₹3468.80; resistance ₹3429.00; breakout distance +1.16%
+- RSI 69.0; RVOL 1.57; RS vs Nifty +11.61%; extension 6.14%; 52W-high room 0.8%
+- Reference entry ₹3468.80; reference stop ₹3322.68; risk 4.21%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 3. GLAND — score 85.0
-- Price ₹3362.00; resistance ₹3429.00; breakout distance -1.95%
-- RSI 63.3; RVOL 0.67; RS vs Nifty +10.49%; extension 3.54%; 52W-high room 2.0%
-- Reference entry ₹3362.00; reference stop ₹3220.17; risk 4.22%
+### 9. HAL — score 79.0
+- Price ₹5274.20; resistance ₹5148.00; breakout distance +2.45%
+- RSI 69.0; RVOL 3.41; RS vs Nifty +1.25%; extension 7.46%; 52W-high room 0.6%
+- Reference entry ₹5274.20; reference stop ₹5071.31; risk 3.85%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 4. DRREDDY — score 81.0
-- Price ₹1381.70; resistance ₹1408.30; breakout distance -1.89%
-- RSI 61.4; RVOL 0.75; RS vs Nifty +11.37%; extension 1.21%; 52W-high room 1.9%
-- Reference entry ₹1381.70; reference stop ₹1368.70; risk 0.94%
+### 10. BALKRISIND — score 79.0
+- Price ₹2424.10; resistance ₹2419.86; breakout distance +0.18%
+- RSI 66.5; RVOL 1.79; RS vs Nifty -2.06%; extension 5.47%; 52W-high room 13.9%
+- Reference entry ₹2424.10; reference stop ₹2325.73; risk 4.06%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 5. TECHM — score 81.0
-- Price ₹1813.90; resistance ₹1860.00; breakout distance -2.48%
-- RSI 59.1; RVOL 0.89; RS vs Nifty +5.54%; extension 2.36%; 52W-high room 3.1%
-- Reference entry ₹1813.90; reference stop ₹1741.67; risk 3.98%
+### 11. FEDERALBNK — score 79.0
+- Price ₹377.60; resistance ₹376.20; breakout distance +0.37%
+- RSI 66.5; RVOL 2.44; RS vs Nifty -2.74%; extension 5.81%; 52W-high room 0.0%
+- Reference entry ₹377.60; reference stop ₹362.95; risk 3.88%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 6. BSE — score 80.0
-- Price ₹3945.00; resistance ₹4003.30; breakout distance -1.46%
-- RSI 65.9; RVOL 1.22; RS vs Nifty +9.94%; extension 5.08%; 52W-high room 12.4%
-- Reference entry ₹3945.00; reference stop ₹3762.69; risk 4.62%
+### 12. SBILIFE — score 77.0
+- Price ₹1887.00; resistance ₹1862.00; breakout distance +1.34%
+- RSI 68.9; RVOL 1.78; RS vs Nifty -0.18%; extension 5.28%; 52W-high room 12.8%
+- Reference entry ₹1887.00; reference stop ₹1824.95; risk 3.29%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 7. ACMESOLAR — score 80.0
-- Price ₹426.35; resistance ₹432.00; breakout distance -1.31%
-- RSI 57.3; RVOL 2.91; RS vs Nifty +2.37%; extension 3.37%; 52W-high room 11.9%
-- Reference entry ₹426.35; reference stop ₹403.96; risk 5.25%
+### 13. SRF — score 76.0
+- Price ₹2621.70; resistance ₹2570.70; breakout distance +1.98%
+- RSI 70.9; RVOL 2.22; RS vs Nifty -6.20%; extension 5.03%; 52W-high room 19.4%
+- Reference entry ₹2621.70; reference stop ₹2538.75; risk 3.16%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 8. ANANDRATHI — score 78.0
-- Price ₹2412.20; resistance ₹2428.60; breakout distance -0.68%
-- RSI 72.8; RVOL 0.73; RS vs Nifty +3.27%; extension 2.78%; 52W-high room 1.4%
-- Reference entry ₹2412.20; reference stop ₹2356.48; risk 2.31%
+### 14. MOTHERSON — score 76.0
+- Price ₹172.93; resistance ₹169.69; breakout distance +1.91%
+- RSI 60.5; RVOL 1.40; RS vs Nifty -7.28%; extension 5.53%; 52W-high room 0.2%
+- Reference entry ₹172.93; reference stop ₹164.12; risk 5.09%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-## 👀 Early Watch (16)
-
-### 1. ULTRACEMCO — score 81.0
-- Price ₹12578.00; resistance ₹12988.00; breakout distance -3.16%
-- RSI 62.2; RVOL 0.99; RS vs Nifty +2.61%; extension 2.86%; 52W-high room 3.3%
-- Reference entry ₹12578.00; reference stop ₹12171.85; risk 3.23%
+### 15. ICICIBANK — score 75.0
+- Price ₹1685.10; resistance ₹1652.00; breakout distance +2.00%
+- RSI 70.5; RVOL 1.19; RS vs Nifty +7.30%; extension 7.70%; 52W-high room 0.0%
+- Reference entry ₹1685.10; reference stop ₹1625.36; risk 3.55%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 2. AUROPHARMA — score 80.0
-- Price ₹1791.80; resistance ₹1859.90; breakout distance -3.66%
-- RSI 56.3; RVOL 0.86; RS vs Nifty +3.40%; extension 1.05%; 52W-high room 3.8%
-- Reference entry ₹1791.80; reference stop ₹1778.00; risk 0.77%
+### 16. SOBHA — score 75.0
+- Price ₹1357.00; resistance ₹1329.90; breakout distance +2.04%
+- RSI 66.4; RVOL 5.46; RS vs Nifty -0.55%; extension 7.76%; 52W-high room 17.6%
+- Reference entry ₹1357.00; reference stop ₹1285.24; risk 5.29%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 3. GAIL — score 80.0
-- Price ₹185.00; resistance ₹192.30; breakout distance -3.80%
-- RSI 54.8; RVOL 0.82; RS vs Nifty +2.52%; extension 0.41%; 52W-high room 4.0%
-- Reference entry ₹185.00; reference stop ₹184.70; risk 0.16%
+### 17. GRASIM — score 75.0
+- Price ₹3239.00; resistance ₹3239.00; breakout distance +0.00%
+- RSI 62.6; RVOL 2.04; RS vs Nifty -12.51%; extension 4.29%; 52W-high room 5.3%
+- Reference entry ₹3239.00; reference stop ₹3125.97; risk 3.49%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 4. ETERNAL — score 79.0
-- Price ₹363.00; resistance ₹378.00; breakout distance -3.97%
-- RSI 57.3; RVOL 0.81; RS vs Nifty +4.75%; extension 1.35%; 52W-high room 4.1%
-- Reference entry ₹363.00; reference stop ₹356.50; risk 1.79%
+### 18. POWERGRID — score 74.0
+- Price ₹279.75; resistance ₹272.95; breakout distance +2.49%
+- RSI 69.4; RVOL 2.42; RS vs Nifty -1.22%; extension 6.26%; 52W-high room 14.3%
+- Reference entry ₹279.75; reference stop ₹269.47; risk 3.67%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 5. HINDPETRO — score 75.0
-- Price ₹386.00; resistance ₹404.60; breakout distance -4.60%
-- RSI 57.2; RVOL 1.10; RS vs Nifty +0.12%; extension 1.82%; 52W-high room 25.3%
-- Reference entry ₹386.00; reference stop ₹380.05; risk 1.54%
+### 19. RADICO — score 74.0
+- Price ₹4808.60; resistance ₹4747.00; breakout distance +1.30%
+- RSI 65.2; RVOL 1.13; RS vs Nifty -1.38%; extension 4.85%; 52W-high room 0.0%
+- Reference entry ₹4808.60; reference stop ₹4620.89; risk 3.90%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 20. BOSCHLTD — score 74.0
+- Price ₹53100.00; resistance ₹52475.00; breakout distance +1.19%
+- RSI 69.9; RVOL 6.78; RS vs Nifty -2.40%; extension 7.87%; 52W-high room 0.9%
+- Reference entry ₹53100.00; reference stop ₹51134.04; risk 3.70%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 21. CYIENT — score 74.0
+- Price ₹1208.80; resistance ₹1186.80; breakout distance +1.85%
+- RSI 66.3; RVOL 1.41; RS vs Nifty -4.65%; extension 6.22%; 52W-high room 4.6%
+- Reference entry ₹1208.80; reference stop ₹1143.32; risk 5.42%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 22. MRF — score 73.0
+- Price ₹132920.00; resistance ₹131700.00; breakout distance +0.93%
+- RSI 71.3; RVOL 6.16; RS vs Nifty -9.21%; extension 4.56%; 52W-high room 16.9%
+- Reference entry ₹132920.00; reference stop ₹129389.58; risk 2.66%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 23. SUNPHARMA — score 70.0
+- Price ₹1970.00; resistance ₹1943.90; breakout distance +1.34%
+- RSI 70.3; RVOL 1.91; RS vs Nifty -9.34%; extension 5.26%; 52W-high room 3.9%
+- Reference entry ₹1970.00; reference stop ₹1905.01; risk 3.30%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 24. ANURAS — score 66.0
+- Price ₹1354.40; resistance ₹1339.50; breakout distance +1.11%
+- RSI 75.3; RVOL 1.12; RS vs Nifty -1.21%; extension 6.59%; 52W-high room 4.3%
+- Reference entry ₹1354.40; reference stop ₹1303.07; risk 3.79%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+## 🚀 Pre-Breakout (6)
+
+### 1. GRAPHITE — score 88.0
+- Price ₹807.60; resistance ₹807.70; breakout distance -0.01%
+- RSI 59.2; RVOL 1.38; RS vs Nifty +6.36%; extension 3.48%; 52W-high room 8.3%
+- Reference entry ₹807.60; reference stop ₹769.66; risk 4.70%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 2. AUROPHARMA — score 84.0
+- Price ₹1858.00; resistance ₹1859.90; breakout distance -0.10%
+- RSI 64.8; RVOL 1.31; RS vs Nifty +0.02%; extension 4.31%; 52W-high room 0.1%
+- Reference entry ₹1858.00; reference stop ₹1793.53; risk 3.47%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 3. ACUTAAS — score 83.0
+- Price ₹4085.00; resistance ₹4134.00; breakout distance -1.19%
+- RSI 65.1; RVOL 1.28; RS vs Nifty +20.75%; extension 5.01%; 52W-high room 2.0%
+- Reference entry ₹4085.00; reference stop ₹3848.23; risk 5.80%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 4. PWL — score 81.0
+- Price ₹137.95; resistance ₹141.10; breakout distance -2.23%
+- RSI 57.0; RVOL 0.95; RS vs Nifty +10.02%; extension 3.78%; 52W-high room 15.6%
+- Reference entry ₹137.95; reference stop ₹128.75; risk 6.67%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 5. VBL — score 78.0
+- Price ₹440.10; resistance ₹443.40; breakout distance -0.74%
+- RSI 57.4; RVOL 0.92; RS vs Nifty +1.44%; extension 2.91%; 52W-high room 26.0%
+- Reference entry ₹440.10; reference stop ₹422.82; risk 3.93%
 - 25% potential screen: YES (historical 52-week high distance; not a forecast)
 
-### 6. INDIANB — score 75.0
-- Price ₹929.85; resistance ₹964.45; breakout distance -3.59%
-- RSI 61.4; RVOL 0.91; RS vs Nifty -0.54%; extension 1.71%; 52W-high room 5.4%
-- Reference entry ₹929.85; reference stop ₹920.15; risk 1.04%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 7. RBLBANK — score 75.0
-- Price ₹390.00; resistance ₹403.05; breakout distance -3.24%
-- RSI 55.1; RVOL 1.23; RS vs Nifty -3.83%; extension 1.51%; 52W-high room 10.2%
-- Reference entry ₹390.00; reference stop ₹380.00; risk 2.56%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 8. IGIL — score 74.0
-- Price ₹429.65; resistance ₹453.65; breakout distance -5.29%
-- RSI 61.4; RVOL 2.12; RS vs Nifty +20.84%; extension 3.13%; 52W-high room 5.6%
-- Reference entry ₹429.65; reference stop ₹413.25; risk 3.82%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 9. ITCHOTELS — score 74.0
-- Price ₹184.66; resistance ₹190.19; breakout distance -2.91%
-- RSI 67.0; RVOL 0.71; RS vs Nifty +7.55%; extension 4.16%; 52W-high room 14.2%
-- Reference entry ₹184.66; reference stop ₹177.09; risk 4.10%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 10. HCLTECH — score 74.0
-- Price ₹1424.10; resistance ₹1469.00; breakout distance -3.06%
-- RSI 58.0; RVOL 1.20; RS vs Nifty +3.25%; extension 2.83%; 52W-high room 20.3%
-- Reference entry ₹1424.10; reference stop ₹1362.45; risk 4.33%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 11. INDHOTEL — score 73.0
-- Price ₹884.80; resistance ₹925.75; breakout distance -4.42%
-- RSI 60.6; RVOL 0.63; RS vs Nifty +19.33%; extension 1.92%; 52W-high room 4.6%
-- Reference entry ₹884.80; reference stop ₹874.00; risk 1.22%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 12. BAJAJHLDNG — score 73.0
-- Price ₹11703.00; resistance ₹12012.00; breakout distance -2.57%
-- RSI 59.9; RVOL 0.85; RS vs Nifty -2.12%; extension 3.78%; 52W-high room 2.6%
-- Reference entry ₹11703.00; reference stop ₹11184.77; risk 4.43%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 13. LGEINDIA — score 71.0
-- Price ₹1770.90; resistance ₹1836.00; breakout distance -3.55%
-- RSI 55.4; RVOL 0.55; RS vs Nifty -1.22%; extension 1.88%; 52W-high room 3.7%
-- Reference entry ₹1770.90; reference stop ₹1688.55; risk 4.65%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 14. ADANIPORTS — score 70.0
-- Price ₹1880.00; resistance ₹1979.00; breakout distance -5.00%
-- RSI 51.7; RVOL 2.34; RS vs Nifty +4.18%; extension -0.31%; 52W-high room 5.3%
-- Reference entry ₹1880.00; reference stop ₹1875.60; risk 0.23%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 15. CEATLTD — score 70.0
-- Price ₹3552.20; resistance ₹3707.00; breakout distance -4.18%
-- RSI 59.1; RVOL 1.00; RS vs Nifty -4.76%; extension 2.42%; 52W-high room 15.0%
-- Reference entry ₹3552.20; reference stop ₹3469.20; risk 2.34%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 16. JSWSTEEL — score 70.0
-- Price ₹1321.20; resistance ₹1370.00; breakout distance -3.56%
-- RSI 54.7; RVOL 0.84; RS vs Nifty -6.95%; extension 0.73%; 52W-high room 3.7%
-- Reference entry ₹1321.20; reference stop ₹1283.50; risk 2.85%
+### 6. PTCIL — score 77.0
+- Price ₹25410.00; resistance ₹25600.00; breakout distance -0.74%
+- RSI 62.9; RVOL 2.78; RS vs Nifty +6.31%; extension 4.02%; 52W-high room 2.7%
+- Reference entry ₹25410.00; reference stop ₹24146.81; risk 4.97%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 

@@ -1,12 +1,12 @@
 {
   "scan_mode": "EARLY_WATCH",
-  "generated_at_ist": "2026-11-27 20:56:37 IST",
+  "generated_at_ist": "2026-11-30 22:46:12 IST",
   "stocks_in_universe": 501,
   "valid_data_count": 491,
   "candidate_count": 30,
-  "early_watch_count": 16,
-  "pre_breakout_count": 8,
-  "first_candle_count": 6,
+  "early_watch_count": 0,
+  "pre_breakout_count": 6,
+  "first_candle_count": 24,
   "breakout_retest_count": 0,
   "diagnostic_count": 501,
   "data_source": "yfinance daily OHLCV; not a guaranteed real-time broker feed"
