@@ -1,7 +1,7 @@
 # Early Momentum Radar — Trading OS v12
 
 - **Mode:** EARLY_WATCH
-- **Generated:** 2026-11-30 22:46:12 IST
+- **Generated:** 2026-12-02 05:38:32 IST
 - **Universe / valid histories:** 501 / 491
 - **Candidates:** 30 (FIRST-CANDLE 24; PRE-BREAKOUT 6; EARLY WATCH 0; RETEST 0)
 - **Data note:** yfinance daily OHLCV is not a guaranteed real-time broker feed; intraday snapshots may be delayed or provisional.
@@ -29,7 +29,7 @@
 
 ### 4. ETERNAL — score 81.0
 - Price ₹381.80; resistance ₹378.00; breakout distance +1.01%
-- RSI 67.1; RVOL 1.36; RS vs Nifty +7.77%; extension 5.94%; 52W-high room 0.0%
+- RSI 67.1; RVOL 1.39; RS vs Nifty +7.77%; extension 5.94%; 52W-high room 0.0%
 - Reference entry ₹381.80; reference stop ₹365.62; risk 4.24%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
@@ -41,7 +41,7 @@
 
 ### 6. NTPC — score 81.0
 - Price ₹335.35; resistance ₹333.85; breakout distance +0.45%
-- RSI 65.2; RVOL 2.75; RS vs Nifty -4.07%; extension 4.76%; 52W-high room 21.1%
+- RSI 65.2; RVOL 2.76; RS vs Nifty -4.07%; extension 4.76%; 52W-high room 21.1%
 - Reference entry ₹335.35; reference stop ₹323.71; risk 3.47%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
@@ -71,7 +71,7 @@
 
 ### 11. FEDERALBNK — score 79.0
 - Price ₹377.60; resistance ₹376.20; breakout distance +0.37%
-- RSI 66.5; RVOL 2.44; RS vs Nifty -2.74%; extension 5.81%; 52W-high room 0.0%
+- RSI 66.5; RVOL 2.47; RS vs Nifty -2.74%; extension 5.81%; 52W-high room 0.0%
 - Reference entry ₹377.60; reference stop ₹362.95; risk 3.88%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
@@ -113,7 +113,7 @@
 
 ### 18. POWERGRID — score 74.0
 - Price ₹279.75; resistance ₹272.95; breakout distance +2.49%
-- RSI 69.4; RVOL 2.42; RS vs Nifty -1.22%; extension 6.26%; 52W-high room 14.3%
+- RSI 69.4; RVOL 2.45; RS vs Nifty -1.22%; extension 6.26%; 52W-high room 14.3%
 - Reference entry ₹279.75; reference stop ₹269.47; risk 3.67%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
@@ -125,7 +125,7 @@
 
 ### 20. BOSCHLTD — score 74.0
 - Price ₹53100.00; resistance ₹52475.00; breakout distance +1.19%
-- RSI 69.9; RVOL 6.78; RS vs Nifty -2.40%; extension 7.87%; 52W-high room 0.9%
+- RSI 69.9; RVOL 6.79; RS vs Nifty -2.40%; extension 7.87%; 52W-high room 0.9%
 - Reference entry ₹53100.00; reference stop ₹51134.04; risk 3.70%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
@@ -149,7 +149,7 @@
 
 ### 24. ANURAS — score 66.0
 - Price ₹1354.40; resistance ₹1339.50; breakout distance +1.11%
-- RSI 75.3; RVOL 1.12; RS vs Nifty -1.21%; extension 6.59%; 52W-high room 4.3%
+- RSI 75.3; RVOL 1.13; RS vs Nifty -1.21%; extension 6.59%; 52W-high room 4.3%
 - Reference entry ₹1354.40; reference stop ₹1303.07; risk 3.79%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
