@@ -13,14 +13,14 @@ LIVE_STATUS_FILE = ROOT / "reports" / "angelone_live" / "feed_status.json"
 WORKSPACES = [
     {
         "name": "OPTIONS BUYING",
-        "port": 8502,
-        "url": "http://127.0.0.1:8502/",
+        "port": 8512,
+        "url": "http://127.0.0.1:8512/",
         "detail": "Index options buying · independent strategy rules · buying paper book",
     },
     {
         "name": "OPTIONS SELLING",
-        "port": 8503,
-        "url": "http://127.0.0.1:8503/",
+        "port": 8513,
+        "url": "http://127.0.0.1:8513/",
         "detail": "Defined-risk spreads · independent selling rules · selling paper ledger",
     },
     {
