@@ -1,6 +1,6 @@
 import unittest
 
-from scanner.live.angelone import build_symbol_token_map
+from scanner.live.angelone import build_symbol_token_map, validate_core_universe_coverage
 
 
 class AngelOneInstrumentMapTests(unittest.TestCase):
@@ -49,6 +49,17 @@ class AngelOneInstrumentMapTests(unittest.TestCase):
         )
         self.assertEqual(mapped, {"RELIANCE.NS": "2885"})
         self.assertEqual(missing, ["INFY.NS"])
+
+    def test_core_nifty_100_requires_all_symbols_to_be_mapped(self):
+        core = [f"CORE{i}.NS" for i in range(100)]
+        mapped = {symbol: str(index) for index, symbol in enumerate(core)}
+        validate_core_universe_coverage(core, mapped)
+
+    def test_core_nifty_100_blocks_if_any_symbol_is_unmapped(self):
+        core = [f"CORE{i}.NS" for i in range(100)]
+        mapped = {symbol: str(index) for index, symbol in enumerate(core[:-1])}
+        with self.assertRaisesRegex(RuntimeError, "core Nifty 100 coverage is incomplete"):
+            validate_core_universe_coverage(core, mapped)
 
     def test_reports_unmapped_universe_symbols(self):
         mapped, missing = build_symbol_token_map(
