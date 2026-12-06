@@ -11,13 +11,13 @@ IST = ZoneInfo("Asia/Kolkata")
 NOW = datetime(2026, 12, 7, 15, 20, tzinfo=IST)
 
 
-def history(n=250, last_change_pct=0.0, last_volume=100000):
+def history(n=250, last_change_pct=0.0, last_volume=500000):
     index = pd.bdate_range(end="2026-12-07", periods=n)
     close = np.linspace(100, 120, n)
     opening = close * 0.998
     high = close * 1.01
     low = close * 0.99
-    volume = np.full(n, 100000.0)
+    volume = np.full(n, 500000.0)
     prev = close[-2]
     close[-1] = prev * (1 + last_change_pct / 100)
     opening[-1] = prev
@@ -56,8 +56,8 @@ def test_detects_possible_liquidity_sweep_without_claiming_manipulation():
     frame.iloc[-1, frame.columns.get_loc("High")] = previous_resistance * 1.01
     frame.iloc[-1, frame.columns.get_loc("Open")] = previous_resistance * 1.003
     frame.iloc[-1, frame.columns.get_loc("Close")] = previous_resistance * 0.995
-    frame.iloc[-1, frame.columns.get_loc("Low")] = previous_resistance * 0.99
-    frame.iloc[-1, frame.columns.get_loc("Volume")] = 250000
+    frame.iloc[-1, frame.columns.get_loc("Low")] = previous_resistance * 0.9945
+    frame.iloc[-1, frame.columns.get_loc("Volume")] = 800000
     result = inspect_stock("SWEEP.NS", frame, as_of=NOW)
     assert result["suppress_candidate"]
     alert = next(item for item in result["alerts"] if item["code"] == "POSSIBLE_LIQUIDITY_SWEEP")
@@ -98,3 +98,9 @@ def test_universe_inspection_returns_diagnostics_and_ranked_alerts():
 def test_rejects_naive_evaluation_time():
     with pytest.raises(ValueError, match="timezone-aware"):
         inspect_stock("ABC", history(), as_of=datetime(2026, 12, 7))
+
+
+
+def test_detects_unusual_volume_expansion():
+    result = inspect_stock("VOL.NS", history(last_volume=1800000), as_of=NOW)
+    assert any(item["code"] == "UNUSUAL_VOLUME" for item in result["alerts"])
