@@ -330,7 +330,7 @@ def update_performance_tracker(candidates, frames, scan_date):
         if clean is None:
             continue
         entry_date = str(trade["signal_date"])[:10]
-        # Exclude the signal session itself: a 3:20 PM signal cannot earn
+        # Exclude the signal session itself: a 2:30 PM signal cannot earn
         # MFE/MAE credit for a high or low that occurred earlier that day.
         bars = clean.loc[[str(value)[:10] > entry_date for value in clean.index]]
         if bars.empty:
