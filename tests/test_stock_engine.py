@@ -48,6 +48,11 @@ class StockEngineTests(unittest.TestCase):
         self.assertEqual(alert["severity"], "CRITICAL")
         self.assertIn("DO NOT CHASE", alert["headline"])
 
+    def test_large_downside_shock_also_suppresses_fresh_long_candidate(self):
+        result = inspect_stock("DOWN.NS", history(last_change_pct=-10.5), as_of=NOW)
+        self.assertTrue(result["suppress_candidate"])
+        self.assertTrue(any(item["code"] == "HIGH_DOWN_MOVE" for item in result["alerts"]))
+
     def test_detects_possible_liquidity_sweep_without_claiming_manipulation(self):
         frame = history()
         previous_resistance = float(frame["High"].iloc[-21:-1].max())
