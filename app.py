@@ -32,8 +32,8 @@ st.markdown(
     </style>
     <div class="control-centre-nav">
       <a href="http://127.0.0.1:8510/" target="_self">CONTROL CENTRE</a>
-      <a href="http://127.0.0.1:8512/" target="_self">OPTIONS BUYING</a>
-      <a href="http://127.0.0.1:8513/" target="_self">OPTIONS SELLING</a>
+      <a href="http://127.0.0.1:8502/" target="_self">OPTIONS BUYING</a>
+      <a href="http://127.0.0.1:8503/" target="_self">OPTIONS SELLING</a>
       <a href="http://127.0.0.1:8514/" target="_self">EQUITY SCANNER</a>
     </div>
     """,
