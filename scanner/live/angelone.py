@@ -130,6 +130,25 @@ def load_instrument_master(
     return records
 
 
+def validate_core_universe_coverage(
+    core_symbols: list[str],
+    token_map: dict[str, str],
+) -> None:
+    """Require every Nifty 50 + Next 50 stock to have an Angel One token."""
+    missing = [
+        str(symbol).upper().strip()
+        for symbol in core_symbols
+        if str(symbol).upper().strip() not in token_map
+    ]
+    if missing:
+        preview = ", ".join(missing[:20])
+        raise RuntimeError(
+            f"Angel One core Nifty 100 coverage is incomplete: "
+            f"{len(core_symbols) - len(missing)}/{len(core_symbols)} mapped. "
+            f"Missing core symbols: {preview}"
+        )
+
+
 def load_universe_token_map(
     symbols: list[str] | None = None,
     *,
@@ -137,9 +156,17 @@ def load_universe_token_map(
     cache_path: str | Path | None = None,
 ) -> tuple[dict[str, str], list[str]]:
     """Resolve the 501-stock universe and fail closed on incomplete token coverage."""
+    core_symbols: list[str] = []
     if symbols is None:
         from scanner.core.downloader import get_nifty500_symbols
+        # get_nifty500_symbols returns the core Nifty 50 and Next 50 groups
+        # first, followed by Midcap 150 and Smallcap 250.
         symbols = get_nifty500_symbols()
+        if len(symbols) < 100:
+            raise RuntimeError(
+                f"Core Nifty 100 universe is incomplete: only {len(symbols)} symbols returned."
+            )
+        core_symbols = list(symbols[:100])
 
     if not symbols:
         raise RuntimeError("The stock universe is empty.")
@@ -148,6 +175,8 @@ def load_universe_token_map(
 
     master = load_instrument_master(cache_path=cache_path)
     token_map, missing = build_symbol_token_map(symbols, master)
+    if core_symbols:
+        validate_core_universe_coverage(core_symbols, token_map)
     coverage = len(token_map) / len(symbols)
     if coverage < minimum_coverage:
         preview = ", ".join(missing[:12])
