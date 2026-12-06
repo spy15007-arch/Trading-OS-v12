@@ -13,10 +13,9 @@ NIFTY50_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv
 NIFTY_NEXT50_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftynext50list.csv"
 NIFTY_MIDCAP150_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftymidcap150list.csv"
 NIFTY_SMALLCAP250_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftysmallcap250list.csv"
-NIFTY_TOTAL_MARKET_URL = "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"
+NIFTY_TOTAL_MARKET_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftytotalmarket_list.csv"
 NIFTY_MICROCAP250_URLS = (
-    "https://nsearchives.nseindia.com/content/indices/ind_niftymicrocap250_list.csv",
-    "https://www.niftyindices.com/IndexConstituent/ind_niftymicrocap250list.csv",
+    "https://www.niftyindices.com/IndexConstituent/ind_niftymicrocap250_list.csv",
 )
 
 HTTP_HEADERS = {
