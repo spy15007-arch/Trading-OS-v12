@@ -161,17 +161,20 @@ def load_universe_token_map(
     minimum_coverage: float = 0.95,
     cache_path: str | Path | None = None,
 ) -> tuple[dict[str, str], list[str]]:
-    """Resolve the 501-stock universe and fail closed on incomplete token coverage."""
+    """Resolve the 750-stock Nifty Total Market universe and require full core-100 coverage."""
     core_symbols: list[str] = []
     if symbols is None:
-        from scanner.core.downloader import get_nifty50_next50_symbols, get_nifty500_symbols
+        from scanner.core.downloader import (
+            get_nifty50_next50_symbols,
+            get_nifty_total_market_symbols,
+        )
         core_symbols = get_nifty50_next50_symbols()
         if len(core_symbols) != 100:
             raise RuntimeError(
                 f"Core Nifty 50 + Next 50 universe must contain exactly 100 unique symbols; "
                 f"received {len(core_symbols)}."
             )
-        symbols = get_nifty500_symbols()
+        symbols = get_nifty_total_market_symbols()
         expanded_symbols = set(symbols)
         missing_from_expanded = [symbol for symbol in core_symbols if symbol not in expanded_symbols]
         if missing_from_expanded:
