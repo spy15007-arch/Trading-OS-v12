@@ -39,6 +39,7 @@ def make_candles(kind="breakout"):
             "tick_count": 3,
             "last_tick_ist": stamp + timedelta(minutes=4, seconds=50),
             "volume_quality": "CUMULATIVE_VOLUME_DELTA",
+            "volume_quality": "CUMULATIVE_VOLUME_DELTA",
         })
 
     if kind == "prebreakout":
@@ -122,6 +123,24 @@ class IntradayEngineTests(unittest.TestCase):
         self.assertEqual(summary["coverage_pct"], 10.0)
         self.assertEqual(candidates, [])
         self.assertTrue(diagnostics)
+
+    def test_partial_volume_baseline_is_rejected(self):
+        frame = make_candles()
+        frame.loc[frame.index[0], "volume_quality"] = "PARTIAL_FIRST_TICK_BASELINE"
+        candidate, reason, _ = evaluate_intraday_stock(
+            "ABC.NS", frame, as_of=SCAN_TIME
+        )
+        self.assertIsNone(candidate)
+        self.assertEqual(reason, "PARTIAL_OR_RESET_VOLUME_BASELINE")
+
+    def test_single_tick_opening_range_bar_is_rejected(self):
+        frame = make_candles()
+        frame.loc[frame.index[1], "tick_count"] = 1
+        candidate, reason, _ = evaluate_intraday_stock(
+            "ABC.NS", frame, as_of=SCAN_TIME
+        )
+        self.assertIsNone(candidate)
+        self.assertEqual(reason, "THIN_OPENING_RANGE_TICK_HISTORY")
 
     def test_naive_evaluation_time_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
