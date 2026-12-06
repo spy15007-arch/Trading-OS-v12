@@ -79,6 +79,10 @@ def build_symbol_token_map(
             base = trading_symbol[:-3]
         if base and token:
             by_symbol[base] = token
+        # Some instrument-master names differ from the NSE index symbol.
+        trading_base = trading_symbol.removesuffix("-EQ")
+        if trading_base and token:
+            by_symbol[trading_base] = token
 
     mapped: dict[str, str] = {}
     missing: list[str] = []
