@@ -77,6 +77,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: early-momentum-radar-${{ github.run_number }}
-          path: |\n            reports/early_momentum_*\n            reports/stock_engine_*
+          path: |
+            reports/early_momentum_*
+            reports/stock_engine_*
           if-no-files-found: warn
           retention-days: 7
