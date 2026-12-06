@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 # One browser Control Centre with three isolated local Streamlit workspaces.
-# Existing dashboards on ports 8502/8503 are left untouched.
+# Existing healthy dashboards on ports 8502/8503 are reused, never stopped.
 $root = $PSScriptRoot
 $logDir = Join-Path $env:LOCALAPPDATA "TradingIntelligenceHub\logs"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
@@ -12,14 +12,14 @@ $apps = @(
         Directory = "C:\Users\ritay\NIFTY-Options-Buying-Intelligence"
         Python = "C:\Users\ritay\NIFTY-Options-Buying-Intelligence\.venv\Scripts\python.exe"
         Entry = "app.py"
-        Port = 8512
+        Port = 8502
     },
     @{
         Name = "OptionsSelling"
         Directory = "C:\Users\ritay\VIX-Options-Intelligence"
         Python = "C:\Users\ritay\VIX-Options-Intelligence\.venv\Scripts\python.exe"
         Entry = "app.py"
-        Port = 8513
+        Port = 8503
     },
     @{
         Name = "EquityScanner"
@@ -123,7 +123,7 @@ $hubUrl = "http://127.0.0.1:8510"
 Write-Host ""
 Write-Host "CONTROL CENTRE READY: $hubUrl" -ForegroundColor Green
 Write-Host "One browser tab contains Buying, Selling and Equity Scanner workspaces."
-Write-Host "Existing dashboards on ports 8502/8503 were not stopped or modified."
+Write-Host "Existing dashboards on ports 8502/8503 were reused if healthy; none were stopped."
 Write-Host "Startup logs: $logDir"
 
 Start-Process $hubUrl
