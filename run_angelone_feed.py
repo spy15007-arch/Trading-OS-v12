@@ -1,8 +1,8 @@
-"""Run the Angel One read-only feed locally and persist live 5-minute candles.
+"""Run the Angel One feed and local 10:00/10:30 live intraday scans.
 
-Start this process before the NSE cash session. Keep the computer and internet
-connected during market hours. Intraday scans are enabled in a subsequent step
-after a live feed smoke test confirms token coverage and candle quality.
+Start before the NSE cash session and keep the PC and internet connected.
+The 2:30 PM BTST/swing scan remains on its existing daily-history workflow for
+now; its live snapshot integration is a separate follow-up.
 """
 from __future__ import annotations
 
@@ -15,24 +15,28 @@ from zoneinfo import ZoneInfo
 
 from scanner.live.angelone import load_universe_token_map, run_nse_cash_stream
 from scanner.live.candles import CandleBuilder
+from scanner.live.scheduler import run_intraday_scan
 
 IST = ZoneInfo("Asia/Kolkata")
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "reports" / "angelone_live"
 PERSIST_SECONDS = 5
+SCAN_SLOTS = {
+    "10:00": "INTRADAY_1000",
+    "10:30": "INTRADAY_1030",
+}
 
 
 def main() -> int:
-    output_dir = OUTPUT_DIR
-    output_dir.mkdir(parents=True, exist_ok=True)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     today = datetime.now(IST).date().isoformat()
-    candle_file = output_dir / f"{today}_5m.csv"
-    status_file = output_dir / "feed_status.json"
+    candle_file = OUTPUT_DIR / f"{today}_5m.csv"
+    status_file = OUTPUT_DIR / "feed_status.json"
 
     token_map, missing = load_universe_token_map()
-    token_to_symbol = {token: symbol for symbol, token in token_map.items()}
-    builder = CandleBuilder(token_to_symbol)
+    builder = CandleBuilder({token: symbol for symbol, token in token_map.items()})
     state = {"connection": "STARTING", "error": None}
+    completed_scans: set[str] = set()
 
     def set_status(value: str) -> None:
         state["connection"] = value
@@ -53,26 +57,57 @@ def main() -> int:
         f"unmapped symbols: {len(missing)}.",
         flush=True,
     )
-    print("No order APIs are called. Press Ctrl+C to stop.", flush=True)
+    print(
+        "Scheduled live scans: 10:00 AM and 10:30 AM IST. "
+        "No order APIs are called. Press Ctrl+C to stop.",
+        flush=True,
+    )
 
     try:
         while worker.is_alive():
             now = datetime.now(IST)
             if now.time() >= clock_time(15, 40):
                 break
+
             builder.save_csv(candle_file)
-            status = builder.status()
-            status.update({
+            health = builder.status()
+            status = {
+                **health,
                 "connection": state["connection"],
                 "error": state["error"],
                 "updated_at_ist": now.isoformat(),
                 "unmapped_symbols": missing,
                 "unmapped_count": len(missing),
                 "candle_file": str(candle_file),
-            })
+                "intraday_scans": sorted(completed_scans),
+            }
             temporary = status_file.with_suffix(".json.tmp")
             temporary.write_text(json.dumps(status, indent=2), encoding="utf-8")
             temporary.replace(status_file)
+
+            if now.weekday() < 5:
+                for slot, mode in SCAN_SLOTS.items():
+                    if mode in completed_scans:
+                        continue
+                    hour, minute = (int(part) for part in slot.split(":"))
+                    scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                    delay = (now - scheduled).total_seconds()
+                    if 0 <= delay <= 180:
+                        run_intraday_scan(
+                            builder,
+                            len(token_map),
+                            mode,
+                            state["connection"],
+                            OUTPUT_DIR,
+                        )
+                        completed_scans.add(mode)
+                    elif delay > 180:
+                        print(
+                            f"{mode} skipped: its 3-minute execution window was missed.",
+                            flush=True,
+                        )
+                        completed_scans.add(mode)
+
             time.sleep(PERSIST_SECONDS)
     except KeyboardInterrupt:
         print("Stopping local live feed...", flush=True)
@@ -86,6 +121,7 @@ def main() -> int:
             "unmapped_symbols": missing,
             "unmapped_count": len(missing),
             "candle_file": str(candle_file),
+            "intraday_scans": sorted(completed_scans),
         })
         status_file.write_text(json.dumps(final_status, indent=2), encoding="utf-8")
 
