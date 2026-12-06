@@ -1,8 +1,15 @@
 [theme]
-primaryColor = "#1f77b4"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f0f2f6"
-textColor = "#262730"
+base = "dark"
+primaryColor = "#29a9f3"
+backgroundColor = "#07111f"
+secondaryBackgroundColor = "#10243a"
+textColor = "#e8f0fb"
+linkColor = "#69c8ff"
+borderColor = "#2b4563"
+dataframeBorderColor = "#38516e"
+dataframeHeaderBackgroundColor = "#18314d"
+dataframeHeaderTextColor = "#f0f6ff"
+showWidgetBorder = true
 font = "sans serif"
 
 [client]
@@ -11,7 +18,3 @@ toolbarMode = "viewer"
 
 [logger]
 level = "info"
-
-[client.showErrorDetails]
-# Better error messages for debugging
-true
