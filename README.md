@@ -33,9 +33,9 @@ being included in the universe does not make a stock a trade candidate.
 Use one browser tab for all three independent workspaces: Options Buying,
 Options Selling, and the Equity Scanner. Each workspace remains a separate
 Streamlit process with its own strategy logic, risk controls, paper ledger,
-data files and broker read-only configuration. The Control Centre embeds the
-selected workspace inside one local dashboard page; it does not merge accounts
-or strategy state and does not expose broker order placement.
+data files and broker read-only configuration. The Control Centre opens each selected workspace in the same browser tab
+using a shared navigation bar; it does not merge accounts or strategy state
+and does not expose broker order placement.
 
 On Windows PowerShell, run this from the repository folder:
 
@@ -48,7 +48,8 @@ and 8514, then opens the Control Centre at http://127.0.0.1:8510. It does not
 stop existing dashboards on ports 8502 or 8503. Logs are written outside the
 repository under the user's LocalAppData folder.
 
-The Buying, Selling and Equity Scanner sections are selected from the
-Control Centre's left sidebar; no separate browser tabs are required.
+Choose Buying, Selling or Equity Scanner from the Control Centre's engine
+cards. Every workspace has the same top navigation links, which target the
+current browser tab; no separate browser tabs are opened.
 All applications remain bound to 127.0.0.1. Market data is read-only and
 broker order placement remains disabled.
