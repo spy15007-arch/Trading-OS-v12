@@ -13,8 +13,8 @@ on:
           - EARLY_WATCH
           - PRE_CLOSE_CHECK
   schedule:
-    # Start at 11:00 AM IST to provide a larger buffer for completion by 2:15 PM.
-    - cron: '30 5 * * 1-5'
+    # Run the daily-timeframe pre-close snapshot at 3:20 PM IST (10 minutes before cash-market close).
+    - cron: '50 9 * * 1-5'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       PYTHONUNBUFFERED: '1'
-      RADAR_MODE: ${{ github.event.schedule == '30 5 * * 1-5' && 'EARLY_WATCH' || inputs.radar_mode || 'MANUAL' }}
+      RADAR_MODE: ${{ github.event.schedule == '50 9 * * 1-5' && 'PRE_CLOSE_CHECK' || inputs.radar_mode || 'MANUAL' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/early_momentum_radar.csv reports/early_momentum_radar.md reports/early_momentum_summary.json reports/early_momentum_diagnostics.csv reports/early_momentum_performance.csv
+          git add reports/early_momentum_radar.csv reports/early_momentum_radar.md reports/early_momentum_summary.json reports/early_momentum_diagnostics.csv reports/early_momentum_performance.csv reports/stock_engine_alerts.csv reports/stock_engine_summary.json
           if [ -f reports/early_momentum_telegram_dedupe_state.json ]; then git add reports/early_momentum_telegram_dedupe_state.json; fi
           if git diff --cached --quiet; then
             echo "No radar report changes to commit."
@@ -77,6 +77,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: early-momentum-radar-${{ github.run_number }}
-          path: reports/early_momentum_*
+          path: |\n            reports/early_momentum_*\n            reports/stock_engine_*
           if-no-files-found: warn
           retention-days: 7
