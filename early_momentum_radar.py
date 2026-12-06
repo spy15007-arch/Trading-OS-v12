@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from scanner.core.downloader import download_all, get_nifty500_symbols
+from scanner.core.downloader import download_all, get_nifty_total_market_symbols
 from scanner.core.indicators import atr, ema, rsi
 from scanner.stock_engine import inspect_stock, normalize_ohlcv
 from telegram_push import send_telegram_message, split_telegram_message
@@ -361,7 +361,7 @@ def main():
     now = datetime.now(ZoneInfo("Asia/Kolkata"))
     print(f"EARLY MOMENTUM RADAR | mode={mode} | runner time={now.isoformat()}")
 
-    symbols = get_nifty500_symbols()
+    symbols = get_nifty_total_market_symbols()
     frames = download_all(symbols, period="1y", interval="1d", chunk=10)
     raw_benchmark = download_all(["^NSEI"], period="2y", interval="1d", chunk=1).get("^NSEI")
     benchmark = _clean_data(raw_benchmark)
