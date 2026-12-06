@@ -158,15 +158,21 @@ def load_universe_token_map(
     """Resolve the 501-stock universe and fail closed on incomplete token coverage."""
     core_symbols: list[str] = []
     if symbols is None:
-        from scanner.core.downloader import get_nifty500_symbols
-        # get_nifty500_symbols returns the core Nifty 50 and Next 50 groups
-        # first, followed by Midcap 150 and Smallcap 250.
-        symbols = get_nifty500_symbols()
-        if len(symbols) < 100:
+        from scanner.core.downloader import get_nifty50_next50_symbols, get_nifty500_symbols
+        core_symbols = get_nifty50_next50_symbols()
+        if len(core_symbols) != 100:
             raise RuntimeError(
-                f"Core Nifty 100 universe is incomplete: only {len(symbols)} symbols returned."
+                f"Core Nifty 50 + Next 50 universe must contain exactly 100 unique symbols; "
+                f"received {len(core_symbols)}."
             )
-        core_symbols = list(symbols[:100])
+        symbols = get_nifty500_symbols()
+        expanded_symbols = set(symbols)
+        missing_from_expanded = [symbol for symbol in core_symbols if symbol not in expanded_symbols]
+        if missing_from_expanded:
+            raise RuntimeError(
+                "The expanded live universe does not contain all core Nifty 100 symbols: "
+                + ", ".join(missing_from_expanded[:20])
+            )
 
     if not symbols:
         raise RuntimeError("The stock universe is empty.")
