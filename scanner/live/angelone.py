@@ -66,21 +66,27 @@ def build_symbol_token_map(
     """Map Nifty-universe .NS symbols to NSE cash EQ SmartAPI tokens."""
     by_symbol: dict[str, str] = {}
     for item in instruments:
-        if str(item.get("exchange", "")).upper() != "NSE":
+        # Angel One's public OpenAPIScripMaster uses the raw fields
+        # exch_seg, symbol and token. Some quote/search API payloads use
+        # exchange, tradingsymbol and symboltoken, so support both shapes.
+        exchange = str(item.get("exchange") or item.get("exch_seg") or "").upper().strip()
+        if exchange not in {"NSE", "NSE_CM"}:
             continue
-        if str(item.get("instrumenttype", "")).upper() != "EQ":
-            continue
-        trading_symbol = str(item.get("tradingsymbol", "")).upper().strip()
+
+        trading_symbol = str(
+            item.get("tradingsymbol") or item.get("symbol") or ""
+        ).upper().strip()
+        # Cash-equity rows in the public master are identified by -EQ.
+        # Their instrumenttype is often blank, so do not require EQ there.
         if not trading_symbol.endswith("-EQ"):
             continue
-        token = str(item.get("symboltoken", "")).strip()
+
+        token = str(item.get("symboltoken") or item.get("token") or "").strip()
         base = str(item.get("name", "")).upper().strip()
-        if not base:
-            base = trading_symbol[:-3]
+        trading_base = trading_symbol.removesuffix("-EQ")
         if base and token:
             by_symbol[base] = token
-        # Some instrument-master names differ from the NSE index symbol.
-        trading_base = trading_symbol.removesuffix("-EQ")
+        # The suffix-stripped symbol also handles index-source naming variants.
         if trading_base and token:
             by_symbol[trading_base] = token
 
