@@ -13,7 +13,7 @@ on:
           - MIDDAY_RADAR
           - CLOSE_CONFIRMATION
 
-  # Automatic Telegram delivery is handled by the single 2:30 PM IST
+  # Automatic Telegram delivery is handled by the single 3:20 PM IST
   # Early Momentum Radar workflow. Keep this scanner available for manual runs.
 
 
