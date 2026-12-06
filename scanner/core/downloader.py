@@ -13,6 +13,11 @@ NIFTY50_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv
 NIFTY_NEXT50_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftynext50list.csv"
 NIFTY_MIDCAP150_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftymidcap150list.csv"
 NIFTY_SMALLCAP250_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftysmallcap250list.csv"
+NIFTY_TOTAL_MARKET_URL = "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"
+NIFTY_MICROCAP250_URLS = (
+    "https://nsearchives.nseindia.com/content/indices/ind_niftymicrocap250_list.csv",
+    "https://www.niftyindices.com/IndexConstituent/ind_niftymicrocap250list.csv",
+)
 
 HTTP_HEADERS = {
     "User-Agent": (
@@ -36,9 +41,13 @@ def _clean_symbol(value) -> Optional[str]:
 
 
 def _read_constituents(url: str) -> list[str]:
+    headers = dict(HTTP_HEADERS)
+    if "nsearchives.nseindia.com" in url:
+        headers["Referer"] = "https://www.nseindia.com/"
+
     response = requests.get(
         url,
-        headers=HTTP_HEADERS,
+        headers=headers,
         timeout=25,
     )
     response.raise_for_status()
@@ -136,9 +145,81 @@ def get_nifty500_symbols() -> list[str]:
     return unique
 
 
+
+def get_nifty_total_market_symbols() -> list[str]:
+    """Load NSE's official 750-stock Nifty Total Market universe.
+
+    The index comprises the Nifty 500 plus Nifty Microcap 250. Prefer NSE's
+    consolidated constituent file; fall back to the two official index lists
+    if the consolidated archive is temporarily unavailable.
+    """
+    primary_error = None
+    try:
+        symbols = _read_constituents(NIFTY_TOTAL_MARKET_URL)
+        if not 720 <= len(symbols) <= 780:
+            raise RuntimeError(
+                f"Unexpected Nifty Total Market constituent count: {len(symbols)}"
+            )
+        print(f"Nifty Total Market universe loaded: {len(symbols)} unique symbols")
+        return symbols
+    except Exception as exc:
+        primary_error = exc
+        print(
+            "Consolidated Nifty Total Market list unavailable; "
+            f"trying official Nifty 500 + Microcap 250 lists: {exc}"
+        )
+
+    try:
+        nifty500 = get_nifty500_symbols()
+        microcap = None
+        microcap_errors = []
+        for url in NIFTY_MICROCAP250_URLS:
+            try:
+                candidate = _read_constituents(url)
+                if not 240 <= len(candidate) <= 260:
+                    raise RuntimeError(
+                        f"Unexpected Nifty Microcap 250 constituent count: {len(candidate)}"
+                    )
+                microcap = candidate
+                break
+            except Exception as exc:
+                microcap_errors.append(f"{url}: {exc}")
+
+        if microcap is None:
+            raise RuntimeError(
+                "All Nifty Microcap 250 constituent sources failed: "
+                + " | ".join(microcap_errors)
+            )
+
+        overlap = set(nifty500).intersection(microcap)
+        if overlap:
+            raise RuntimeError(
+                "Nifty Microcap 250 unexpectedly overlaps Nifty 500: "
+                + ", ".join(sorted(overlap)[:15])
+            )
+
+        symbols = list(dict.fromkeys(nifty500 + microcap))
+        if not 720 <= len(symbols) <= 780:
+            raise RuntimeError(
+                f"Unexpected combined Nifty Total Market count: {len(symbols)}"
+            )
+        print(
+            "Nifty Total Market universe loaded from component indices: "
+            f"Nifty 500={len(nifty500)}, Nifty Microcap 250={len(microcap)}, "
+            f"{len(symbols)} unique symbols"
+        )
+        return symbols
+    except Exception as fallback_error:
+        raise RuntimeError(
+            "Could not load the official Nifty Total Market universe. "
+            f"Consolidated-list error: {primary_error}. "
+            f"Component-list error: {fallback_error}"
+        ) from fallback_error
+
+
 def get_nse_equity_symbols(limit: int = 1800) -> list[str]:
-    """Compatibility function; returns the expanded Nifty 500 universe."""
-    symbols = get_nifty500_symbols()
+    """Compatibility function; returns the expanded Nifty Total Market universe."""
+    symbols = get_nifty_total_market_symbols()
     return symbols[:limit] if limit else symbols
 
 
