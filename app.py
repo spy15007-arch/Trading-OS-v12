@@ -16,6 +16,53 @@ st.title("📊 Trading OS v12")
 st.subheader("High-Quality Swing Setups")
 st.caption("PRE-BREAKOUT + FRESH BREAKOUT | Maximum 30 qualified stocks; no forced list")
 
+# Read-only Angel One feed health. The dashboard never logs in or places orders.
+LIVE_DIR = REPORT_DIR / "angelone_live"
+LIVE_STATUS_FILE = LIVE_DIR / "feed_status.json"
+with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
+    try:
+        live_status = json.loads(LIVE_STATUS_FILE.read_text(encoding="utf-8")) if LIVE_STATUS_FILE.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        live_status = {}
+    if not live_status:
+        st.info("Live feed is not running. Start run_angelone_feed.py locally after configuring the ignored .env file.")
+    else:
+        connection = str(live_status.get("connection", "UNKNOWN")).upper()
+        provider_status = str(live_status.get("status", "UNKNOWN")).upper()
+        a, b, c, d = st.columns(4)
+        a.metric("Connection", connection)
+        b.metric("Instruments with ticks", int(live_status.get("instruments_with_ticks", 0)))
+        c.metric("Mapped NSE stocks", int(live_status.get("expected_instruments", 0)))
+        d.metric("Ticks received", int(live_status.get("tick_count", 0)))
+        st.caption(
+            f"Provider {live_status.get('provider', 'UNKNOWN')} · "
+            f"Feed {live_status.get('feed_type', 'UNKNOWN')} · "
+            f"Updated {live_status.get('updated_at_ist', 'unknown')} · "
+            f"Last tick {live_status.get('last_tick_ist', 'not received')}"
+        )
+        if connection != "CONNECTED":
+            st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
+        if live_status.get("error"):
+            st.error(str(live_status["error"]))
+        if int(live_status.get("unmapped_count", 0)):
+            st.warning(
+                f"{live_status.get('unmapped_count')} universe symbols could not be mapped to NSE EQ tokens. "
+                "These symbols are excluded from the live feed."
+            )
+        candle_file = LIVE_DIR / f"{datetime.now().strftime('%Y-%m-%d')}_5m.csv"
+        if candle_file.exists():
+            try:
+                live_candles = pd.read_csv(candle_file)
+            except Exception as exc:
+                st.warning(f"Could not read live candle file: {exc}")
+            else:
+                if not live_candles.empty:
+                    st.dataframe(live_candles.sort_values("timestamp", ascending=False).head(20),
+                                 width="stretch", hide_index=True)
+                else:
+                    st.info("No 5-minute candles have been received for this session yet.")
+        st.caption("Prices are built from Angel One SmartAPI Snap Quote ticks. First tick volume baselines are marked partial; no order functions are used.")
+
 st.divider()
 with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=True):
     engine_summary_path = REPORT_DIR / "stock_engine_summary.json"
