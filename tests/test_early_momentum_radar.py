@@ -29,6 +29,10 @@ def make_history(kind="watch", n=250):
     elif kind == "chase":
         close[-1], open_[-1], high[-1], low[-1], volume[-1] = 125.0, 123.0, 125.5, 122.5, 200_000
 
+    # Keep every synthetic OHLC bar internally consistent after close-path edits.
+    high = np.maximum(high, np.maximum(open_, close))
+    low = np.minimum(low, np.minimum(open_, close))
+
     return pd.DataFrame({"Open": open_, "High": high, "Low": low, "Close": close, "Volume": volume}, index=idx)
 
 
