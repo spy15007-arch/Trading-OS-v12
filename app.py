@@ -13,7 +13,17 @@ SUMMARY_FILE = REPORT_DIR / "scan_summary.json"
 MAX_RESULTS = 30
 
 st.set_page_config(page_title="Trading OS v12", page_icon="📊", layout="wide")
-st.title("📊 Trading OS v12")
+
+st.markdown(
+    "\n<style>\n:root { color-scheme: dark; }\nhtml, body, [data-testid=\"stAppViewContainer\"], .stApp,\n[data-testid=\"stMain\"], [data-testid=\"stHeader\"] {\n  background: #07111f !important; color: #e8f0fb !important;\n}\n.stApp { background: radial-gradient(ellipse at 12% 0%, #132746 0%, #091525 38%, #050c16 100%) !important; }\n.block-container { padding-top: 1.15rem !important; padding-bottom: 2rem !important; max-width: 1650px; }\nh1, h2, h3, h4, p, label, li, [data-testid=\"stMarkdownContainer\"] { color: #e8f0fb !important; }\nh1 { font-weight: 800 !important; letter-spacing: .025em; }\nh2, h3 { font-weight: 720 !important; }\n[data-testid=\"stCaptionContainer\"], .stCaption, small { color: #9fb2ca !important; }\n[data-testid=\"stSidebar\"] { background: #081426 !important; border-right: 1px solid #263e5a; }\n[data-testid=\"stMetric\"] {\n  background: rgba(18, 37, 61, .92) !important;\n  border: 1px solid #2b4562 !important;\n  border-radius: 11px !important;\n  padding: 12px !important;\n}\n[data-testid=\"stMetricLabel\"] *, [data-testid=\"stMetricValue\"] *, [data-testid=\"stMetricDelta\"] * { color: #edf4ff !important; }\n[data-testid=\"stTabs\"] button { color: #b6c8dd !important; font-weight: 700 !important; }\n[data-testid=\"stTabs\"] button[aria-selected=\"true\"] { color: #5fc7ff !important; border-bottom-color: #28a9ee !important; }\n[data-testid=\"stSelectbox\"] div[data-baseweb=\"select\"] > div,\n[data-testid=\"stMultiSelect\"] div[data-baseweb=\"select\"] > div,\n[data-testid=\"stTextInput\"] input, [data-testid=\"stNumberInput\"] input,\n[data-testid=\"stDateInput\"] input, [data-testid=\"stTextArea\"] textarea {\n  background: #12243a !important; border-color: #38516e !important; color: #f0f6ff !important;\n}\n[data-testid=\"stDataFrame\"], [data-testid=\"stTable\"] {\n  background: rgba(11, 25, 43, .86) !important; border: 1px solid #2b4563 !important; border-radius: 9px !important;\n}\n[data-testid=\"stExpander\"] {\n  background: rgba(13, 29, 49, .72) !important; border: 1px solid #2b4563 !important; border-radius: 10px !important;\n}\n[data-testid=\"stAlert\"] { background: rgba(18, 38, 63, .95) !important; border: 1px solid #385373 !important; }\n[data-testid=\"stAlert\"] p { color: #e1edfc !important; }\nhr { border-color: #2a405b !important; }\na { color: #69c8ff !important; }\nbutton[kind=\"primary\"] { background: #075bd8 !important; border-color: #1687ff !important; }\ndiv[data-baseweb=\"popover\"], div[data-baseweb=\"popover\"] > div, ul[role=\"listbox\"] {\n  background: #12243a !important; border: 1px solid #38516e !important;\n}\nli[role=\"option\"], div[role=\"option\"] { background: #12243a !important; color: #f0f6ff !important; }\nli[role=\"option\"]:hover, div[role=\"option\"]:hover,\nli[role=\"option\"][data-highlighted=\"true\"], div[role=\"option\"][data-highlighted=\"true\"] {\n  background: #234568 !important; color: #fff !important;\n}\n</style>\n",
+    unsafe_allow_html=True,
+)
+st.sidebar.markdown("## SYSTEM CONTROL")
+st.sidebar.markdown("**Mode:** PAPER")
+st.sidebar.markdown("**Market data:** READ ONLY")
+st.sidebar.markdown("**Broker order placement:** DISABLED")
+st.sidebar.caption("Signal research and paper tracking only. Manual execution remains separate.")
+st.title("📊 TRADING OS v12 — EQUITY RADAR")
 st.subheader("High-Quality Swing Setups")
 st.caption("PRE-BREAKOUT + FRESH BREAKOUT | Maximum 30 qualified stocks; no forced list")
 
