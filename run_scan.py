@@ -1,4 +1,4 @@
-"""Trading OS v12: selective Nifty 500 swing scanner."""
+"""Trading OS v12: selective Nifty Total Market 750 swing scanner."""
 from pathlib import Path
 from datetime import datetime, timezone
 import json
@@ -9,7 +9,7 @@ import pandas as pd
 
 from scanner.core.downloader import (
     download_all,
-    get_nifty500_symbols,
+    get_nifty_total_market_symbols,
 )
 from scanner.core.market import get_market_regime
 from scanner.core.outcome_tracker import update_trade_outcomes
@@ -691,7 +691,7 @@ def main():
     print(
         "\n"
         + "=" * 78
-        + "\nTRADING OS v12 — SELECTIVE NIFTY 500 SWING SCANNER\n"
+        + "\nTRADING OS v12 — SELECTIVE NIFTY TOTAL MARKET 750 SWING SCANNER\n"
         + f"\nSCAN MODE: {scan_mode}\n"
         + "=" * 78
     )
@@ -705,7 +705,7 @@ def main():
     print(f"Market regime: {market_regime}")
 
     try:
-        symbols = get_nifty500_symbols()
+        symbols = get_nifty_total_market_symbols()
 
     except Exception as exc:
         print(f"Universe loading failed: {exc}")
