@@ -5,8 +5,11 @@
 
 The Stock Radar has a read-only Angel One SmartAPI connector and a local 5-minute
 NSE equity candle builder. It subscribes to NSE cash EQ Snap Quote data for the
-Nifty 50 + Next 50 + Midcap 150 + Smallcap 250 universe. It does not place,
-modify, or cancel orders.
+official Nifty Total Market universe (Nifty 500 + Nifty Microcap 250), covering
+large-, mid-, small- and micro-cap segments (approximately 750 stocks). The
+Angel One feed uses one Snap Quote mode per mapped NSE cash-equity token, within
+the documented 1,000 token-mode subscription quota. It does not place, modify,
+or cancel orders.
 
 1. Copy `.env.example` to `.env` in the repository root.
 2. Fill `ANGELONE_API_KEY`, `ANGELONE_CLIENT_CODE`, `ANGELONE_PIN`, and
@@ -20,5 +23,6 @@ modify, or cancel orders.
 
 The first tick for a symbol is explicitly marked as a partial volume baseline.
 Do not use a scan until connection, token coverage, candle freshness, and volume
-quality checks have passed. The live feed connector is separate from the existing
-daily-history swing radar.
+quality checks have passed. The live feed connector and both daily-timeframe swing scans use the same
+Nifty Total Market universe. Liquidity and data-quality gates remain active;
+being included in the universe does not make a stock a trade candidate.
