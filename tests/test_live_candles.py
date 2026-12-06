@@ -34,8 +34,8 @@ class LiveCandleTests(unittest.TestCase):
         self.assertEqual(row["high"], 101)
         self.assertEqual(row["low"], 100)
         self.assertEqual(row["close"], 101)
-        self.assertEqual(row["volume"], 17)
-        self.assertEqual(row["volume_quality"], "PARTIAL_FIRST_TICK_BASELINE")
+        self.assertEqual(row["volume"], 25)
+        self.assertEqual(row["volume_quality"], "FIRST_BUCKET_CUMULATIVE_FROM_OPEN")
 
     def test_separates_ticks_at_five_minute_boundary(self):
         self.builder.process_tick(tick("123", "2026-12-07T09:19:59", 100, 10, 1))
