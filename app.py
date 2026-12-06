@@ -33,13 +33,15 @@ with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
         a, b, c, d = st.columns(4)
         a.metric("Connection", connection)
         b.metric("Instruments with ticks", int(live_status.get("instruments_with_ticks", 0)))
-        c.metric("Mapped NSE stocks", int(live_status.get("expected_instruments", 0)))
+        c.metric("Mapped NSE tokens", int(live_status.get("expected_instruments", 0)))
         d.metric("Ticks received", int(live_status.get("tick_count", 0)))
         st.caption(
             f"Provider {live_status.get('provider', 'UNKNOWN')} · "
             f"Feed {live_status.get('feed_type', 'UNKNOWN')} · "
             f"Updated {live_status.get('updated_at_ist', 'unknown')} · "
-            f"Last tick {live_status.get('last_tick_ist', 'not received')}"
+            f"Last tick {live_status.get('last_tick_ist', 'not received')} · "
+            f"Universe {live_status.get('universe_size', live_status.get('expected_instruments', 'unknown'))} "
+            f"· Mapped {live_status.get('mapped_instruments', live_status.get('expected_instruments', 'unknown'))}"
         )
         if connection != "CONNECTED":
             st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
@@ -115,7 +117,7 @@ with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=Tru
         coverage = float(engine_summary.get("coverage_pct", 0) or 0)
         a, b, c, d = st.columns(4)
         a.metric("Scan status", status)
-        b.metric("Nifty 500 universe", int(engine_summary.get("stocks_in_universe", 0)))
+        b.metric("Nifty Total Market universe", int(engine_summary.get("stocks_in_universe", 0)))
         c.metric("Valid histories", int(engine_summary.get("valid_data_count", 0)))
         d.metric("Market-event alerts", int(engine_summary.get("anomaly_count", 0)))
         st.caption(
