@@ -43,9 +43,8 @@ On Windows PowerShell, run this from the repository folder:
 .\Start_Trading_Intelligence_Hub.ps1
 ```
 
-The launcher starts or reuses the three workspaces on local ports 8512, 8513
-and 8514, then opens the Control Centre at http://127.0.0.1:8510. It does not
-stop existing dashboards on ports 8502 or 8503. Logs are written outside the
+The launcher starts or reuses the three workspaces on local ports 8502, 8503
+and 8514, then opens the Control Centre at http://127.0.0.1:8510. It reuses healthy existing dashboards on ports 8502 and 8503, and never stops them. Logs are written outside the
 repository under the user's LocalAppData folder.
 
 Choose Buying, Selling or Equity Scanner from the Control Centre's engine
