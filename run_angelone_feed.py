@@ -34,6 +34,7 @@ def main() -> int:
     status_file = OUTPUT_DIR / "feed_status.json"
 
     token_map, missing = load_universe_token_map()
+    universe_size = len(token_map) + len(missing)
     builder = CandleBuilder({token: symbol for symbol, token in token_map.items()})
     state = {"connection": "STARTING", "error": None}
     completed_scans: set[str] = set()
@@ -53,7 +54,8 @@ def main() -> int:
     worker.start()
 
     print(
-        f"Angel One live feed started for {len(token_map)} NSE EQ instruments; "
+        f"Angel One live feed started: {len(token_map)} mapped NSE EQ instruments "
+        f"out of {universe_size} Nifty Total Market symbols; "
         f"unmapped symbols: {len(missing)}.",
         flush=True,
     )
@@ -78,6 +80,8 @@ def main() -> int:
                 "updated_at_ist": now.isoformat(),
                 "unmapped_symbols": missing,
                 "unmapped_count": len(missing),
+                "universe_size": universe_size,
+                "mapped_instruments": len(token_map),
                 "candle_file": str(candle_file),
                 "intraday_scans": sorted(completed_scans),
             }
@@ -95,7 +99,7 @@ def main() -> int:
                     if 0 <= delay <= 180:
                         run_intraday_scan(
                             builder,
-                            len(token_map),
+                            universe_size,
                             mode,
                             state["connection"],
                             OUTPUT_DIR,
@@ -120,6 +124,8 @@ def main() -> int:
             "updated_at_ist": datetime.now(IST).isoformat(),
             "unmapped_symbols": missing,
             "unmapped_count": len(missing),
+            "universe_size": universe_size,
+            "mapped_instruments": len(token_map),
             "candle_file": str(candle_file),
             "intraday_scans": sorted(completed_scans),
         })
