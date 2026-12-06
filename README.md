@@ -26,3 +26,29 @@ Do not use a scan until connection, token coverage, candle freshness, and volume
 quality checks have passed. The live feed connector and both daily-timeframe swing scans use the same
 Nifty Total Market universe. Liquidity and data-quality gates remain active;
 being included in the universe does not make a stock a trade candidate.
+
+
+## Single-tab Trading Intelligence Control Centre
+
+Use one browser tab for all three independent workspaces: Options Buying,
+Options Selling, and the Equity Scanner. Each workspace remains a separate
+Streamlit process with its own strategy logic, risk controls, paper ledger,
+data files and broker read-only configuration. The Control Centre embeds the
+selected workspace inside one local dashboard page; it does not merge accounts
+or strategy state and does not expose broker order placement.
+
+On Windows PowerShell, run this from the repository folder:
+
+```powershell
+.\Start_Trading_Intelligence_Hub.ps1
+```
+
+The launcher starts or reuses the three workspaces on local ports 8512, 8513
+and 8514, then opens the Control Centre at http://127.0.0.1:8510. It does not
+stop existing dashboards on ports 8502 or 8503. Logs are written outside the
+repository under the user's LocalAppData folder.
+
+The Buying, Selling and Equity Scanner sections are selected from the
+Control Centre's left sidebar; no separate browser tabs are required.
+All applications remain bound to 127.0.0.1. Market data is read-only and
+broker order placement remains disabled.
