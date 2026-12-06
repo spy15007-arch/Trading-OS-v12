@@ -43,6 +43,8 @@ with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
         )
         if connection != "CONNECTED":
             st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
+        if provider_status != "RECEIVING":
+            st.warning(f"Live feed health is {provider_status}. Stale or missing ticks are not valid scan inputs.")
         if live_status.get("error"):
             st.error(str(live_status["error"]))
         if int(live_status.get("unmapped_count", 0)):
@@ -50,7 +52,8 @@ with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
                 f"{live_status.get('unmapped_count')} universe symbols could not be mapped to NSE EQ tokens. "
                 "These symbols are excluded from the live feed."
             )
-        candle_file = LIVE_DIR / f"{datetime.now().strftime('%Y-%m-%d')}_5m.csv"
+        session_date = str(live_status.get("session_date") or datetime.now().strftime("%Y-%m-%d"))
+        candle_file = LIVE_DIR / f"{session_date}_5m.csv"
         if candle_file.exists():
             try:
                 live_candles = pd.read_csv(candle_file)
@@ -62,7 +65,40 @@ with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
                                  width="stretch", hide_index=True)
                 else:
                     st.info("No 5-minute candles have been received for this session yet.")
-        st.caption("Prices are built from Angel One SmartAPI Snap Quote ticks. First tick volume baselines are marked partial; no order functions are used.")
+
+        intraday_dir = LIVE_DIR / "intraday"
+        summaries = sorted(intraday_dir.glob("*_summary.json"), key=lambda path: path.stat().st_mtime, reverse=True) if intraday_dir.exists() else []
+        if summaries:
+            latest_summary_path = summaries[0]
+            try:
+                intraday_summary = json.loads(latest_summary_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                intraday_summary = {}
+            if intraday_summary:
+                st.markdown("### Latest live intraday scan")
+                x, y, z, w = st.columns(4)
+                x.metric("Scan", intraday_summary.get("scan_mode", "UNKNOWN"))
+                y.metric("Status", intraday_summary.get("scan_status", "UNKNOWN"))
+                z.metric("Candidates", int(intraday_summary.get("candidate_count", 0)))
+                w.metric("Live coverage", f"{float(intraday_summary.get('coverage_pct', 0)):.1f}%")
+                candidates_path = latest_summary_path.with_name(
+                    latest_summary_path.name.replace("_summary.json", "_candidates.csv")
+                )
+                if candidates_path.exists():
+                    try:
+                        intraday_candidates = pd.read_csv(candidates_path)
+                    except Exception as exc:
+                        st.warning(f"Could not read intraday scan candidates: {exc}")
+                    else:
+                        if not intraday_candidates.empty:
+                            st.dataframe(intraday_candidates, width="stretch", hide_index=True)
+                        elif intraday_summary.get("scan_status") == "COMPLETE":
+                            st.info("No intraday candidates met the rules. No-trade is valid.")
+                if intraday_summary.get("scan_status") != "COMPLETE":
+                    st.warning(
+                        f"Intraday shortlist suppressed: {intraday_summary.get('block_reason', 'feed coverage or data quality gate failed')}."
+                    )
+        st.caption("Prices are built from Angel One SmartAPI Snap Quote ticks. Volume is reconstructed from cumulative day-volume changes; first observations after the opening bucket are marked partial. No order functions are used.")
 
 st.divider()
 with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=True):
