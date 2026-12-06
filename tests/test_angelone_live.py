@@ -5,33 +5,35 @@ from scanner.live.angelone import build_symbol_token_map, validate_core_universe
 
 class AngelOneInstrumentMapTests(unittest.TestCase):
     def setUp(self):
+        # Actual Angel One OpenAPIScripMaster raw field names.
+        # Cash-equity instrumenttype is commonly blank in this file.
         self.master = [
             {
-                "exchange": "NSE",
-                "instrumenttype": "EQ",
-                "tradingsymbol": "RELIANCE-EQ",
-                "symboltoken": "2885",
+                "exch_seg": "NSE",
+                "instrumenttype": "",
+                "symbol": "RELIANCE-EQ",
+                "token": "2885",
                 "name": "RELIANCE",
             },
             {
-                "exchange": "NSE",
-                "instrumenttype": "EQ",
-                "tradingsymbol": "TCS-EQ",
-                "symboltoken": "11536",
+                "exch_seg": "NSE",
+                "instrumenttype": "",
+                "symbol": "TCS-EQ",
+                "token": "11536",
                 "name": "TCS",
             },
             {
-                "exchange": "NFO",
+                "exch_seg": "NFO",
                 "instrumenttype": "FUTSTK",
-                "tradingsymbol": "RELIANCE-FUT",
-                "symboltoken": "50000",
+                "symbol": "RELIANCE26DEC26FUT",
+                "token": "50000",
                 "name": "RELIANCE",
             },
             {
-                "exchange": "BSE",
-                "instrumenttype": "EQ",
-                "tradingsymbol": "INFY-EQ",
-                "symboltoken": "999",
+                "exch_seg": "BSE",
+                "instrumenttype": "",
+                "symbol": "INFY-EQ",
+                "token": "999",
                 "name": "INFY",
             },
         ]
@@ -60,6 +62,32 @@ class AngelOneInstrumentMapTests(unittest.TestCase):
         mapped = {symbol: str(index) for index, symbol in enumerate(core[:-1])}
         with self.assertRaisesRegex(RuntimeError, "core Nifty 100 coverage is incomplete"):
             validate_core_universe_coverage(core, mapped)
+
+    def test_supports_normalized_smartapi_quote_field_names(self):
+        normalized_master = [
+            {
+                "exchange": "NSE",
+                "instrumenttype": "EQ",
+                "tradingsymbol": "INFY-EQ",
+                "symboltoken": "1594",
+                "name": "INFY",
+            }
+        ]
+        mapped, missing = build_symbol_token_map(["INFY.NS"], normalized_master)
+        self.assertEqual(mapped, {"INFY.NS": "1594"})
+        self.assertEqual(missing, [])
+
+    def test_accepts_nse_cash_segment_alias(self):
+        master = [{
+            "exch_seg": "nse_cm",
+            "instrumenttype": "",
+            "symbol": "INFY-EQ",
+            "token": "1594",
+            "name": "INFY",
+        }]
+        mapped, missing = build_symbol_token_map(["INFY.NS"], master)
+        self.assertEqual(mapped, {"INFY.NS": "1594"})
+        self.assertEqual(missing, [])
 
     def test_reports_unmapped_universe_symbols(self):
         mapped, missing = build_symbol_token_map(
