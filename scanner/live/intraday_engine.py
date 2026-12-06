@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 IST = ZoneInfo("Asia/Kolkata")
-REQUIRED = {"symbol", "timestamp", "open", "high", "low", "close", "volume", "last_tick_ist"}
+REQUIRED = {"symbol", "timestamp", "open", "high", "low", "close", "volume", "tick_count", "last_tick_ist", "volume_quality"}
 
 
 def _number(value: Any, default: float = 0.0) -> float:
@@ -41,6 +41,8 @@ def evaluate_intraday_stock(
     data = frame.copy()
     data["timestamp"] = pd.to_datetime(data["timestamp"], errors="coerce", utc=True).dt.tz_convert(IST)
     data["last_tick_ist"] = pd.to_datetime(data["last_tick_ist"], errors="coerce", utc=True).dt.tz_convert(IST)
+    data["tick_count"] = pd.to_numeric(data["tick_count"], errors="coerce")
+    data["volume_quality"] = data["volume_quality"].astype(str)
     for column in ("open", "high", "low", "close", "volume"):
         data[column] = pd.to_numeric(data[column], errors="coerce")
     data = data.dropna(subset=["timestamp", "last_tick_ist", "open", "high", "low", "close", "volume"])
@@ -63,6 +65,17 @@ def evaluate_intraday_stock(
     ]
     if len(opening_range) < 4 or opening_range["timestamp"].iloc[0].time() > time(9, 20):
         return None, "INCOMPLETE_OPENING_RANGE", None
+    quality_bars = data[
+        data["timestamp"].dt.time.lt(opening_range_end)
+        | data["timestamp"].dt.time.ge(opening_range_end)
+    ]
+    invalid_volume = quality_bars["volume_quality"].str.contains(
+        "PARTIAL|REBASE", case=False, regex=True
+    )
+    if invalid_volume.any():
+        return None, "PARTIAL_OR_RESET_VOLUME_BASELINE", None
+    if (opening_range["tick_count"] < 2).any():
+        return None, "THIN_OPENING_RANGE_TICK_HISTORY", None
 
     post_opening = data[data["timestamp"].dt.time.ge(opening_range_end)]
     if len(post_opening) < 2:
@@ -72,6 +85,8 @@ def evaluate_intraday_stock(
     last = post_opening.iloc[-1]
     if len(previous_bars) < 2 or float(previous_bars["volume"].median()) <= 0:
         return None, "INSUFFICIENT_VOLUME_BASELINE", None
+    if int(last["tick_count"]) < 2 or (previous_bars["tick_count"] < 2).any():
+        return None, "THIN_RECENT_CANDLE_TICK_HISTORY", None
 
     baseline_volume = float(previous_bars["volume"].median())
     relative_volume = _number(last["volume"]) / baseline_volume if baseline_volume > 0 else 0.0
