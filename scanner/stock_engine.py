@@ -268,7 +268,7 @@ def inspect_stock(
         )
 
     suppress_candidate = (
-        daily_change_pct >= selected.high_move_pct
+        abs(daily_change_pct) >= selected.high_move_pct
         or possible_sweep
         or liquidity_flag
     )
