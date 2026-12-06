@@ -19,6 +19,7 @@ import pandas as pd
 
 from scanner.core.downloader import download_all, get_nifty500_symbols
 from scanner.core.indicators import atr, ema, rsi
+from scanner.stock_engine import inspect_stock, normalize_ohlcv
 from telegram_push import send_telegram_message, split_telegram_message
 
 REPORT_DIR = Path("reports")
@@ -76,26 +77,11 @@ def _num(value, default=0.0):
 
 
 def _clean_data(frame):
-    if frame is None or not isinstance(frame, pd.DataFrame) or frame.empty:
+    """Use the shared stock-engine OHLCV validator and history floor."""
+    cleaned = normalize_ohlcv(frame)
+    if cleaned is None or len(cleaned) < MIN_HISTORY:
         return None
-    df = frame.copy()
-    if isinstance(df.columns, pd.MultiIndex):
-        flat = []
-        for col in df.columns:
-            parts = col if isinstance(col, tuple) else (col,)
-            flat.append(next((str(p) for p in parts if str(p).lower() in {"open", "high", "low", "close", "volume"}), str(parts[0])))
-        df.columns = flat
-    rename = {c: {"open": "Open", "high": "High", "low": "Low", "close": "Close", "volume": "Volume"}.get(str(c).strip().lower(), c) for c in df.columns}
-    df = df.rename(columns=rename)
-    df = df.loc[:, ~df.columns.duplicated(keep="first")]
-    required = ["Open", "High", "Low", "Close", "Volume"]
-    if not all(c in df.columns for c in required):
-        return None
-    for c in required:
-        df[c] = pd.to_numeric(df[c], errors="coerce")
-    df = df.dropna(subset=required).sort_index()
-    df = df[(df["Close"] > 0) & (df["High"] > 0) & (df["Low"] > 0)]
-    return df if len(df) >= MIN_HISTORY else None
+    return cleaned
 
 
 def evaluate_stock(symbol, frame, benchmark=None):
@@ -267,7 +253,9 @@ def build_message(results, summary):
         f"Scan: {summary.get('scan_mode', 'MANUAL')} | Snapshot: {summary.get('generated_at_ist', 'unknown IST')}",
         f"Universe: {summary.get('stocks_in_universe', 0)} | Valid histories: {summary.get('valid_data_count', 0)}",
         f"Candidates: {len(results)} | BREAKOUT: {sum(r['setup']=='FIRST-CANDLE BREAKOUT' for r in results)} | PRE: {sum(r['setup']=='PRE-BREAKOUT' for r in results)} | WATCH: {sum(r['setup']=='EARLY WATCH' for r in results)} | RETEST: {sum(r['setup']=='BREAKOUT RETEST' for r in results)}",
-        "Daily-bar snapshot may be delayed/provisional; verify live price and volume.",
+        f"Scan status: {summary.get('scan_status', 'UNKNOWN')} | Data coverage: {summary.get('coverage_pct', 0):.1f}%",
+        f"Market-event alerts: {summary.get('anomaly_count', 0)}",
+        "Daily-bar snapshot is sourced from yfinance and may be delayed/provisional; verify with a live broker quote.",
         "Reference levels, not automatic buy instructions. No-trade is valid.",
         "━━━━━━━━━━━━━━━━━━━━",
     ]
@@ -297,7 +285,16 @@ def build_message(results, summary):
                 f"T1 ₹{row['target_1_reference']:.2f} | T2 ₹{row['target_2_reference']:.2f} | T3 ₹{row['target_3_reference']:.2f} | T4 ₹{row['target_4_reference']:.2f}",
                 "━━━━━━━━━━━━━━━━━━━━",
             ]
-    lines += ["*25% room is only distance to the prior 52-week high, not a forecast or probability.", "Trade management concept: at +25%, consider partial profit booking; trail the balance below the higher of a structure-based swing low or a ratcheting 2.5×ATR stop. Never lower a protective stop."]
+    alerts = summary.get("anomaly_alerts", [])
+    if alerts:
+        lines += ["", "⚠️ MARKET EVENT / ANOMALY WATCH — NOT A BUY SIGNAL"]
+        for alert in alerts[:12]:
+            lines.append(
+                f"{alert['symbol']} · {alert['severity']} · {alert['headline']} "
+                f"| Day {alert['daily_change_pct']:+.2f}% | RVOL {alert['volume_ratio']:.2f} "
+                f"| {alert['note']}"
+            )
+    lines += ["*25% room is only distance to the prior 52-week high, not a forecast or probability.", "A large one-session move is an alert, not a prediction. Potential liquidity-sweep labels describe OHLCV patterns only and do not establish intent.", "Trade management concept: at +25%, consider partial profit booking; trail the balance below the higher of a structure-based swing low or a ratcheting 2.5×ATR stop. Never lower a protective stop."]
     return "\n".join(lines)
 
 
@@ -333,7 +330,9 @@ def update_performance_tracker(candidates, frames, scan_date):
         if clean is None:
             continue
         entry_date = str(trade["signal_date"])[:10]
-        bars = clean.loc[[str(value)[:10] >= entry_date for value in clean.index]]
+        # Exclude the signal session itself: a 3:20 PM signal cannot earn
+        # MFE/MAE credit for a high or low that occurred earlier that day.
+        bars = clean.loc[[str(value)[:10] > entry_date for value in clean.index]]
         if bars.empty:
             continue
         entry = _num(trade["entry_price"])
@@ -361,53 +360,171 @@ def main():
     mode = os.getenv("RADAR_MODE", "MANUAL").strip().upper()
     now = datetime.now(ZoneInfo("Asia/Kolkata"))
     print(f"EARLY MOMENTUM RADAR | mode={mode} | runner time={now.isoformat()}")
+
     symbols = get_nifty500_symbols()
     frames = download_all(symbols, period="1y", interval="1d", chunk=10)
-    benchmark = download_all(["^NSEI"], period="2y", interval="1d", chunk=1).get("^NSEI")
-    candidates, diagnostics, valid_count = [], [], 0
+    raw_benchmark = download_all(["^NSEI"], period="2y", interval="1d", chunk=1).get("^NSEI")
+    benchmark = _clean_data(raw_benchmark)
+    benchmark_ok = benchmark is not None and len(benchmark) >= MIN_HISTORY
+
+    candidates, diagnostics, anomaly_alerts = [], [], []
+    valid_count = 0
+    if not benchmark_ok:
+        diagnostics.append({
+            "symbol": "NIFTY 50",
+            "status": "SCAN_INCOMPLETE",
+            "reason": "BENCHMARK_HISTORY_MISSING_OR_INVALID",
+        })
+
     for symbol in symbols:
         frame = frames.get(symbol)
-        if frame is None:
-            diagnostics.append({"symbol": symbol.replace(".NS", ""), "status": "NO_DATA", "reason": "DOWNLOAD_MISSING"})
+        clean = _clean_data(frame)
+        if clean is None:
+            diagnostics.append({
+                "symbol": symbol.replace(".NS", ""),
+                "status": "INVALID",
+                "reason": "DOWNLOAD_MISSING_OR_INVALID_OHLCV_HISTORY",
+            })
             continue
-        if _clean_data(frame) is None:
-            diagnostics.append({"symbol": symbol.replace(".NS", ""), "status": "INVALID", "reason": "INSUFFICIENT_OR_INVALID_HISTORY"})
+
+        inspection = inspect_stock(symbol, clean, as_of=now)
+        if not inspection["valid"]:
+            diagnostics.append({
+                "symbol": symbol.replace(".NS", ""),
+                "status": "INVALID",
+                "reason": inspection["reason"],
+            })
             continue
+
         valid_count += 1
-        candidate, reason = evaluate_stock(symbol, frame, benchmark)
+        anomaly_alerts.extend(inspection["alerts"])
+
+        if inspection["suppress_candidate"]:
+            diagnostics.append({
+                "symbol": inspection["symbol"],
+                "status": "WATCH_ONLY",
+                "reason": "STOCK_ENGINE_SAFETY_FILTER",
+                "daily_change_pct": inspection.get("daily_change_pct"),
+                "volume_ratio": inspection.get("volume_ratio"),
+            })
+            continue
+
+        if not benchmark_ok:
+            diagnostics.append({
+                "symbol": inspection["symbol"],
+                "status": "BLOCKED",
+                "reason": "BENCHMARK_UNAVAILABLE",
+            })
+            continue
+
+        candidate, reason = evaluate_stock(symbol, clean, benchmark)
         if candidate:
+            candidate.update({
+                "daily_change_pct": inspection["daily_change_pct"],
+                "gap_pct": inspection["gap_pct"],
+                "engine_volume_ratio": inspection["volume_ratio"],
+                "average_turnover_inr": inspection["average_turnover_inr"],
+                "data_status": "PROVISIONAL" if inspection["provisional"] else "LAST_AVAILABLE_DAILY_BAR",
+            })
             candidates.append(candidate)
-            diagnostics.append({"symbol": candidate["symbol"], "status": "CANDIDATE", "reason": candidate["setup"], "score": candidate["score"]})
+            diagnostics.append({
+                "symbol": candidate["symbol"],
+                "status": "CANDIDATE",
+                "reason": candidate["setup"],
+                "score": candidate["score"],
+            })
         else:
-            diagnostics.append({"symbol": symbol.replace(".NS", ""), "status": "FILTERED", "reason": reason})
-    category_priority = {"FIRST-CANDLE BREAKOUT": 0, "PRE-BREAKOUT": 1, "EARLY WATCH": 2, "BREAKOUT RETEST": 3}
-    candidates.sort(key=lambda row: (category_priority.get(row["setup"], 9), -row["score"], -row["stock_rs"], row["risk_pct"]))
+            diagnostics.append({
+                "symbol": inspection["symbol"],
+                "status": "FILTERED",
+                "reason": reason,
+            })
+
+    category_priority = {
+        "FIRST-CANDLE BREAKOUT": 0,
+        "PRE-BREAKOUT": 1,
+        "EARLY WATCH": 2,
+        "BREAKOUT RETEST": 3,
+    }
+    candidates.sort(
+        key=lambda row: (
+            category_priority.get(row["setup"], 9),
+            -row["score"],
+            -row["stock_rs"],
+            row["risk_pct"],
+        )
+    )
+
+    coverage_pct = 100.0 * valid_count / len(symbols) if symbols else 0.0
+    scan_complete = benchmark_ok and coverage_pct >= 65.0
+    if not scan_complete:
+        candidates = []
+
     candidates = candidates[:MAX_RESULTS]
     scan_date = now.strftime("%Y-%m-%d")
     update_performance_tracker(candidates, frames, scan_date)
+
+    anomaly_alerts.sort(
+        key=lambda item: (
+            {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "WARNING": 3}.get(item["severity"], 9),
+            -abs(float(item.get("daily_change_pct") or 0)),
+            item["symbol"],
+        )
+    )
+    anomaly_alerts = anomaly_alerts[:100]
     pd.DataFrame(candidates).to_csv(CSV_FILE, index=False)
     pd.DataFrame(diagnostics).to_csv(DIAGNOSTICS_FILE, index=False)
+    pd.DataFrame(anomaly_alerts).to_csv(REPORT_DIR / "stock_engine_alerts.csv", index=False)
+
     summary = {
-        "scan_mode": mode, "generated_at_ist": now.strftime("%Y-%m-%d %H:%M:%S %Z"),
-        "stocks_in_universe": len(symbols), "valid_data_count": valid_count,
+        "scan_mode": mode,
+        "generated_at_ist": now.strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "stocks_in_universe": len(symbols),
+        "valid_data_count": valid_count,
+        "coverage_pct": round(coverage_pct, 1),
+        "scan_status": "COMPLETE" if scan_complete else "INCOMPLETE",
+        "benchmark_status": "VALID" if benchmark_ok else "UNAVAILABLE",
         "candidate_count": len(candidates),
         "early_watch_count": sum(r["setup"] == "EARLY WATCH" for r in candidates),
         "pre_breakout_count": sum(r["setup"] == "PRE-BREAKOUT" for r in candidates),
         "first_candle_count": sum(r["setup"] == "FIRST-CANDLE BREAKOUT" for r in candidates),
         "breakout_retest_count": sum(r["setup"] == "BREAKOUT RETEST" for r in candidates),
         "diagnostic_count": len(diagnostics),
+        "anomaly_count": len(anomaly_alerts),
         "data_source": "yfinance daily OHLCV; not a guaranteed real-time broker feed",
+        "anomaly_alerts": anomaly_alerts[:20],
     }
     SUMMARY_FILE.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (REPORT_DIR / "stock_engine_summary.json").write_text(
+        json.dumps({
+            key: value for key, value in summary.items()
+            if key != "anomaly_alerts"
+        }, indent=2),
+        encoding="utf-8",
+    )
+
     report = [
-        "# Early Momentum Radar — Trading OS v12", "",
-        f"- **Mode:** {mode}", f"- **Generated:** {summary['generated_at_ist']}",
-        f"- **Universe / valid histories:** {len(symbols)} / {valid_count}",
+        "# Early Momentum Radar — Trading OS v12",
+        "",
+        f"- **Status:** {summary['scan_status']}",
+        f"- **Mode:** {mode}",
+        f"- **Generated:** {summary['generated_at_ist']}",
+        f"- **Universe / valid histories:** {len(symbols)} / {valid_count} ({coverage_pct:.1f}%)",
+        f"- **Benchmark:** {summary['benchmark_status']}",
         f"- **Candidates:** {len(candidates)} (FIRST-CANDLE {summary['first_candle_count']}; PRE-BREAKOUT {summary['pre_breakout_count']}; EARLY WATCH {summary['early_watch_count']}; RETEST {summary['breakout_retest_count']})",
-        "- **Data note:** yfinance daily OHLCV is not a guaranteed real-time broker feed; intraday snapshots may be delayed or provisional.",
-        "- **Anti-chase:** candidates above +2.5% from 20-day resistance or >8% above EMA20 are excluded.", "",
+        f"- **Market-event/anomaly alerts:** {len(anomaly_alerts)}",
+        "- **Data note:** yfinance daily OHLCV is not a guaranteed real-time broker feed; a current-session daily bar can still be provisional.",
+        "- **Anti-chase:** candidates after a 10%+ one-session upside move, possible liquidity sweeps or below-threshold turnover are suppressed.",
+        "",
     ]
-    if not candidates:
+    if not scan_complete:
+        report += [
+            "## Scan incomplete — shortlist suppressed",
+            "",
+            "The NIFTY 50 benchmark or at least 65% of constituent histories failed validation. Do not treat an incomplete scan as a no-signal market reading.",
+            "",
+        ]
+    elif not candidates:
         report.append("No candidates qualified. No-trade is valid.")
     category_order = ["FIRST-CANDLE BREAKOUT", "PRE-BREAKOUT", "EARLY WATCH", "BREAKOUT RETEST"]
     category_titles_md = {
@@ -423,14 +540,35 @@ def main():
         report += [f"## {category_titles_md[category]} ({len(group)})", ""]
         for category_index, row in enumerate(group, 1):
             report += [
-            f"### {category_index}. {row['symbol']} — score {row['score']}",
-            f"- Price ₹{row['price']:.2f}; resistance ₹{row['resistance']:.2f}; breakout distance {row['breakout_pct']:+.2f}%",
-            f"- RSI {row['rsi']:.1f}; RVOL {row['rvol']:.2f}; RS vs Nifty {row['stock_rs']:+.2f}%; extension {row['extension_pct']:.2f}%; 52W-high room {row['room_to_52w_high_pct']:.1f}%",
-            f"- Reference entry ₹{row['entry_reference']:.2f}; reference stop ₹{row['stop_reference']:.2f}; risk {row['risk_pct']:.2f}%",
-            f"- 25% potential screen: {'YES' if row['has_25pct_room_to_52w_high'] else 'NOT CONFIRMED'} (historical 52-week high distance; not a forecast)", "",
+                f"### {category_index}. {row['symbol']} — score {row['score']}",
+                f"- Price ₹{row['price']:.2f}; resistance ₹{row['resistance']:.2f}; breakout distance {row['breakout_pct']:+.2f}%",
+                f"- RSI {row['rsi']:.1f}; RVOL {row['rvol']:.2f}; RS vs Nifty {row['stock_rs']:+.2f}%; extension {row['extension_pct']:.2f}%; 52W-high room {row['room_to_52w_high_pct']:.1f}%",
+                f"- Daily change {row['daily_change_pct']:+.2f}%; gap {row['gap_pct']:+.2f}%; engine RVOL {row['engine_volume_ratio']:.2f}; data {row['data_status']}",
+                f"- Reference entry ₹{row['entry_reference']:.2f}; reference stop ₹{row['stop_reference']:.2f}; risk {row['risk_pct']:.2f}%",
+                f"- 25% potential screen: {'YES' if row['has_25pct_room_to_52w_high'] else 'NOT CONFIRMED'} (historical 52-week high distance; not a forecast)",
+                "",
+            ]
+
+    if anomaly_alerts:
+        report += ["## Market-event and anomaly watch", ""]
+        for alert in anomaly_alerts[:20]:
+            report.append(
+                f"- **{alert['symbol']} — {alert['severity']} — {alert['headline']}** "
+                f"| Day {alert['daily_change_pct']:+.2f}% | Gap {alert['gap_pct']:+.2f}% "
+                f"| RVOL {alert['volume_ratio']:.2f} | {alert['note']}"
+            )
+        report += [
+            "",
+            "These alerts are price/volume patterns only. They do not prove manipulation or identify participants.",
+            "Moves of 10% or more are watch-only and must not be chased as fresh entries.",
         ]
+
     MARKDOWN_FILE.write_text("\n".join(report) + "\n", encoding="utf-8")
-    print(f"Radar complete: {len(symbols)} scanned; {valid_count} valid; {len(candidates)} candidates.")
+    print(
+        f"Radar complete: {len(symbols)} in universe; {valid_count} valid; "
+        f"{len(candidates)} candidates; {len(anomaly_alerts)} event alerts; "
+        f"status={summary['scan_status']}."
+    )
     full_message = build_message(candidates, summary)
     if _radar_report_already_sent(full_message):
         print("Radar: identical report already sent today; skipping duplicate Telegram notification.")
