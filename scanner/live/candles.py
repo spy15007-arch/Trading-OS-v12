@@ -68,6 +68,8 @@ class CandleBuilder:
         stamp = datetime.fromtimestamp(timestamp_ms / 1000.0, tz=IST)
         price = price_paise / 100.0
         with self._lock:
+            if self._session_date is not None and stamp.date() < self._session_date:
+                return False
             if self._session_date != stamp.date():
                 self._reset_session(stamp.date())
 
@@ -77,8 +79,15 @@ class CandleBuilder:
 
             previous_volume = self._last_day_volume.get(token)
             if previous_volume is None:
-                volume_delta = last_quantity
-                volume_quality = "PARTIAL_FIRST_TICK_BASELINE"
+                # A first quote inside the 09:15–09:20 opening bucket carries
+                # the cumulative session volume from the cash-market open.
+                # Later first observations cannot reconstruct missed volume.
+                if time(9, 15) <= stamp.time() < time(9, 20):
+                    volume_delta = day_volume
+                    volume_quality = "FIRST_BUCKET_CUMULATIVE_FROM_OPEN"
+                else:
+                    volume_delta = last_quantity
+                    volume_quality = "PARTIAL_FIRST_TICK_BASELINE"
             elif day_volume >= previous_volume:
                 volume_delta = day_volume - previous_volume
                 volume_quality = "CUMULATIVE_VOLUME_DELTA"
