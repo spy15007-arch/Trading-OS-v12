@@ -216,3 +216,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local Angel One live market data (never commit local tick streams)
+logs/
+reports/angelone_live/
