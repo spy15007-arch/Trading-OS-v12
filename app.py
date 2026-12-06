@@ -16,6 +16,61 @@ st.title("📊 Trading OS v12")
 st.subheader("High-Quality Swing Setups")
 st.caption("PRE-BREAKOUT + FRESH BREAKOUT | Maximum 30 qualified stocks; no forced list")
 
+st.divider()
+with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=True):
+    engine_summary_path = REPORT_DIR / "stock_engine_summary.json"
+    engine_alerts_path = REPORT_DIR / "stock_engine_alerts.csv"
+    try:
+        engine_summary = json.loads(engine_summary_path.read_text(encoding="utf-8")) if engine_summary_path.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        engine_summary = {}
+    if not engine_summary:
+        st.info("Stock Engine event reports will appear after the next successful pre-close radar run.")
+    else:
+        status = str(engine_summary.get("scan_status", "UNKNOWN")).upper()
+        coverage = float(engine_summary.get("coverage_pct", 0) or 0)
+        a, b, c, d = st.columns(4)
+        a.metric("Scan status", status)
+        b.metric("Nifty 500 universe", int(engine_summary.get("stocks_in_universe", 0)))
+        c.metric("Valid histories", int(engine_summary.get("valid_data_count", 0)))
+        d.metric("Market-event alerts", int(engine_summary.get("anomaly_count", 0)))
+        st.caption(
+            f"Generated {engine_summary.get('generated_at_ist', 'time unavailable')} · "
+            f"Coverage {coverage:.1f}% · Benchmark {engine_summary.get('benchmark_status', 'UNKNOWN')}"
+        )
+        if status != "COMPLETE":
+            st.warning("The stock scan is incomplete. No qualified shortlist should be acted upon.")
+        if engine_alerts_path.exists():
+            try:
+                anomaly_frame = pd.read_csv(engine_alerts_path)
+            except Exception as exc:
+                st.warning(f"Could not read stock event alerts: {exc}")
+            else:
+                if anomaly_frame.empty:
+                    st.info("No market-event or anomaly alerts passed the engine filters.")
+                else:
+                    severity_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "WARNING": 3}
+                    anomaly_frame["severity_rank"] = anomaly_frame["severity"].map(severity_order).fillna(9)
+                    anomaly_frame = anomaly_frame.sort_values(
+                        ["severity_rank", "daily_change_pct"],
+                        ascending=[True, False],
+                    )
+                    columns = [
+                        "symbol", "severity", "headline", "daily_change_pct",
+                        "gap_pct", "volume_ratio", "average_turnover_inr",
+                        "data_date", "data_status", "note",
+                    ]
+                    st.dataframe(
+                        anomaly_frame[[column for column in columns if column in anomaly_frame.columns]].head(50),
+                        width="stretch",
+                        hide_index=True,
+                    )
+        st.caption(
+            "5–10% moves are momentum events; 10%+ upside and possible sweep patterns are watch-only. "
+            "A liquidity-sweep label is an OHLCV pattern, not proof of manipulation. "
+            "Data source: yfinance daily OHLCV, not a guaranteed live broker feed."
+        )
+
 
 def load_summary():
     try:
