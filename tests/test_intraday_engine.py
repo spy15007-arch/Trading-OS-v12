@@ -53,8 +53,8 @@ def make_candles(kind="breakout"):
         })
     elif kind == "five_percent":
         rows[-1].update({
-            "open": 103.0, "high": 104.2, "low": 102.9,
-            "close": 104.0, "volume": 250,
+            "open": 104.0, "high": 105.2, "low": 103.9,
+            "close": 105.0, "volume": 250,
         })
     elif kind == "stale":
         rows[-1]["last_tick_ist"] = datetime(2026, 12, 7, 9, 56, tzinfo=IST)
