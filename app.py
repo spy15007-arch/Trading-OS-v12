@@ -23,6 +23,22 @@ st.sidebar.markdown("**Mode:** PAPER")
 st.sidebar.markdown("**Market data:** READ ONLY")
 st.sidebar.markdown("**Broker order placement:** DISABLED")
 st.sidebar.caption("Signal research and paper tracking only. Manual execution remains separate.")
+st.markdown(
+    """
+    <style>
+    .control-centre-nav { display:flex; flex-wrap:wrap; gap:8px; margin:.25rem 0 1rem; padding:10px; border:1px solid #294560; border-radius:11px; background:rgba(8,20,38,.92); }
+    .control-centre-nav a { display:inline-block; padding:8px 12px; border-radius:8px; border:1px solid #365474; background:#102640; color:#dcecff !important; text-decoration:none !important; font-size:.76rem; font-weight:800; }
+    .control-centre-nav a:hover { background:#075bd8; border-color:#1687ff; color:#fff !important; }
+    </style>
+    <div class="control-centre-nav">
+      <a href="http://127.0.0.1:8510/" target="_self">CONTROL CENTRE</a>
+      <a href="http://127.0.0.1:8512/" target="_self">OPTIONS BUYING</a>
+      <a href="http://127.0.0.1:8513/" target="_self">OPTIONS SELLING</a>
+      <a href="http://127.0.0.1:8514/" target="_self">EQUITY SCANNER</a>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 st.title("📊 TRADING OS v12 — EQUITY RADAR")
 st.subheader("High-Quality Swing Setups")
 st.caption("PRE-BREAKOUT + FRESH BREAKOUT | Maximum 30 qualified stocks; no forced list")
