@@ -44,8 +44,7 @@ On Windows PowerShell, run this from the repository folder:
 ```
 
 The launcher starts or reuses the three workspaces on local ports 8512, 8513
-and 8514, then opens the Control Centre at http://127.0.0.1:8510. It leaves existing dashboards on ports 8502 and 8503 untouched. Logs are written outside the repository under the user's LocalAppData folder. Logs are written outside the
-repository under the user's LocalAppData folder.
+and 8514, then opens the Control Centre at http://127.0.0.1:8510. It leaves existing dashboards on ports 8502 and 8503 untouched. Logs are written outside the repository under the user's LocalAppData folder.
 
 Choose Buying, Selling or Equity Scanner from the Control Centre's engine
 cards. Every workspace has the same top navigation links, which target the
