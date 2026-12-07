@@ -437,7 +437,9 @@ with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=Tru
         st.caption(
             "5–10% moves are momentum events; 10%+ upside and possible sweep patterns are watch-only. "
             "A liquidity-sweep label is an OHLCV pattern, not proof of manipulation. "
-            "Data source: yfinance daily OHLCV, not a guaranteed live broker feed."
+            f"Data source: {engine_summary.get('data_provider', 'YFINANCE_DAILY')} · "
+            f"daily history through {engine_summary.get('data_as_of', 'latest available report')}. "
+            "Historical analysis is not a live quote."
         )
 
 
@@ -524,7 +526,12 @@ generated_at = summary.get("generated_at")
 if generated_at:
     try:
         stamp = pd.to_datetime(generated_at, utc=True).tz_convert("Asia/Kolkata")
-        st.caption(f"Market regime: {market} | Scan status: {status} | Generated: {stamp:%d %b %Y, %I:%M %p IST}")
+        source = summary.get("data_provider", "YFINANCE_DAILY")
+        data_date = summary.get("data_as_of", "not recorded")
+        st.caption(
+            f"Market regime: {market} | Scan status: {status} | Generated: {stamp:%d %b %Y, %I:%M %p IST} | "
+            f"Source: {source} | Data date: {data_date}"
+        )
     except (TypeError, ValueError):
         st.caption(f"Market regime: {market} | Scan status: {status}")
 else:
