@@ -1,5 +1,7 @@
+import io
 import json
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +12,12 @@ import numpy as np
 import pandas as pd
 
 import run_after_hours_radar as radar
-from run_after_hours_radar import latest_completed_as_of, market_regime_from_history
+from run_after_hours_radar import (
+    classify_scan_status,
+    latest_completed_as_of,
+    market_regime_from_history,
+)
+from run_scan import build_markdown, print_results
 
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -28,6 +35,46 @@ class AfterHoursRadarTests(unittest.TestCase):
     def test_weekend_scan_keeps_weekend_cutoff_for_provider_latest_bar_resolution(self):
         now = datetime(2026, 12, 12, 10, 0, tzinfo=IST)
         self.assertEqual(latest_completed_as_of(now).date().isoformat(), "2026-12-12")
+
+    def test_scan_status_is_complete_when_coverage_and_core_pass(self):
+        self.assertEqual(classify_scan_status(751, 1.0, []), "COMPLETE")
+
+    def test_scan_status_is_partial_when_coverage_is_below_threshold(self):
+        self.assertEqual(classify_scan_status(729, 729 / 751, []), "PARTIAL")
+
+    def test_scan_status_is_partial_when_core_constituents_are_missing(self):
+        self.assertEqual(classify_scan_status(729, 0.97, ["CORE1"]), "PARTIAL")
+
+    def test_scan_status_is_incomplete_when_no_stock_history_is_valid(self):
+        self.assertEqual(classify_scan_status(0, 0.0, ["CORE1"]), "INCOMPLETE")
+
+    def test_partial_markdown_publishes_ranked_shortlist_and_discloses_coverage(self):
+        candidate = {
+            "symbol": "ABC", "setup": "PRE-BREAKOUT", "score": 82,
+            "price": 100, "breakout_pct": 1.2, "rsi": 61, "rvol": 1.5,
+            "entry": 101, "stop_loss": 97, "risk": 4,
+            "target_1": 105, "target_2": 109, "target_3": 113, "target_4": 117,
+        }
+        markdown = build_markdown(
+            [candidate], "BULLISH", "PARTIAL", "729/751 (97.1%)",
+            {"stocks_in_universe": 751, "valid_data_count": 729,
+             "raw_setup_count": 1, "missing_data_count": 22},
+        )
+        self.assertIn("PARTIAL COVERAGE", markdown)
+        self.assertIn("## Ranked shortlist", markdown)
+        self.assertIn("| 1 | ABC | PRE-BREAKOUT |", markdown)
+        self.assertIn("Unavailable histories: 22", markdown)
+
+    def test_partial_console_output_does_not_suppress_candidates(self):
+        candidate = {
+            "symbol": "ABC", "setup": "PRE-BREAKOUT", "score": 82,
+            "price": 100, "rsi": 61, "rvol": 1.5,
+        }
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_results([candidate], "BULLISH", "PARTIAL", "729/751 (97.1%)")
+        self.assertIn("PARTIAL COVERAGE", output.getvalue())
+        self.assertIn("ABC", output.getvalue())
 
     def test_market_regime_fails_closed_for_short_benchmark(self):
         frame = pd.DataFrame({"Close": np.linspace(100, 120, 100)})
