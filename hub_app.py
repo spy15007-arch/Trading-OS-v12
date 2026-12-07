@@ -180,7 +180,7 @@ def main() -> None:
                 )
 
     st.divider()
-    st.subheader("ANGEL ONE — EQUITY LIVE FEED")
+    st.subheader("ANGEL ONE — SHARED MARKET DATA FEED")
     feed = load_feed_status()
     metrics = st.columns(4)
     connection = str(feed.get("connection", "NOT STARTED")).upper()
@@ -192,7 +192,7 @@ def main() -> None:
 
     if connection != "CONNECTED" or feed_health != "RECEIVING":
         st.warning(
-            "The equity feed is not yet confirmed as receiving fresh market ticks. "
+            "The shared feed is not yet confirmed as receiving fresh market ticks. "
             "Do not treat intraday signals as live until feed health reports RECEIVING."
         )
     if feed.get("error"):
