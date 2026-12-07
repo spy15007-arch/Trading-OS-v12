@@ -386,15 +386,26 @@ def build_live_market_positioning(
     participant = institutions.get("participant_oi") or {}
     participant_date = participant.get("date")
     institutional_bias = institutional_direction(institutions)
-    if cash_date:
-        try:
-            cash_age_days = (current_time.date() - datetime.fromisoformat(str(cash_date)).date()).days
-        except ValueError:
-            cash_age_days = 999
-        if cash_age_days < 0 or cash_age_days > 7:
-            institutional_bias = "INSUFFICIENT DATA"
-    else:
+    ist_date = current_time.astimezone(__import__("zoneinfo").ZoneInfo("Asia/Kolkata")).date()
+    try:
+        cash_age_days = (
+            (ist_date - datetime.fromisoformat(str(cash_date)).date()).days
+            if cash_date else None
+        )
+    except ValueError:
         cash_age_days = None
+    try:
+        participant_age_days = (
+            (ist_date - datetime.fromisoformat(str(participant_date)).date()).days
+            if participant_date else None
+        )
+    except ValueError:
+        participant_age_days = None
+    # Both cash flows and participant derivatives OI must be present and recent.
+    if (
+        cash_age_days is None or cash_age_days < 0 or cash_age_days > 7
+        or participant_age_days is None or participant_age_days < 0 or participant_age_days > 7
+    ):
         institutional_bias = "INSUFFICIENT DATA"
 
     confluence = build_market_confluence(
@@ -421,5 +432,6 @@ def build_live_market_positioning(
         "institutional_cash_date": cash_date,
         "participant_oi_date": participant_date,
         "cash_age_days": cash_age_days,
+        "participant_oi_age_days": participant_age_days,
         "confluence": confluence,
     }
