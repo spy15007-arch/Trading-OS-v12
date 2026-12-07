@@ -219,7 +219,7 @@ def main() -> int:
             write_status(
                 processed=index,
                 valid=len(data_map),
-                unavailable=(len(mapped_items) - index + 1) + len(unmapped),
+                unavailable=(index - len(data_map)) + len(unmapped),
                 cache_hits=cache_hits,
                 api_requests=client.request_count,
                 api_failures=api_failures,
