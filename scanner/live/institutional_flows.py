@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
@@ -213,7 +214,8 @@ def fetch_institutional_data(
         "Accept": "application/json,text/plain,*/*",
         "Referer": NSE_PAGE,
     }
-    client.get(NSE_PAGE, headers=headers, timeout=(8, 20))
+    bootstrap = client.get(NSE_PAGE, headers=headers, timeout=(8, 20))
+    bootstrap.raise_for_status()
     response = client.get(NSE_FII_DII_API, headers=headers, timeout=(8, 20))
     response.raise_for_status()
     cash_data = parse_fii_dii_cash(response.json())
@@ -237,7 +239,7 @@ def fetch_institutional_data(
             continue
 
     result = {
-        "updated_at_ist": datetime.now().astimezone().isoformat(),
+        "updated_at_ist": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
         "cash": cash_data["cash"],
         "cash_date": cash_data["date"],
         "cash_source": cash_data["source"],
