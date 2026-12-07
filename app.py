@@ -299,7 +299,9 @@ def render_after_hours_radar_panel() -> None:
 
         st.caption(
             "Read-only Angel One Historical REST candles · latest completed daily session · "
-            "cached locally · no second WebSocket · no broker order placement."
+            "cached locally · no second WebSocket · no broker order placement. "
+            "Review splits/bonuses before relying on long-lookback technical levels; corporate-action "
+            "adjustment metadata is not part of the documented OHLCV candle response."
         )
 
         if eod_status:
