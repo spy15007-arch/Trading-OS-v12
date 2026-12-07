@@ -111,6 +111,15 @@ def market_regime_from_history(benchmark: pd.DataFrame) -> str:
     return "BULLISH" if positives >= 3 else ("NEUTRAL" if positives == 2 else "BEARISH")
 
 
+def classify_scan_status(valid_count: int, coverage: float, core_missing: list[str]) -> str:
+    """Distinguish a usable partial-universe scan from a failed/empty scan."""
+    if valid_count <= 0:
+        return "INCOMPLETE"
+    if coverage >= EOD_MIN_COVERAGE and not core_missing:
+        return "COMPLETE"
+    return "PARTIAL"
+
+
 def acquire_lock() -> None:
     EOD_DIR.mkdir(parents=True, exist_ok=True)
     if LOCK_FILE.exists():
@@ -275,12 +284,10 @@ def main() -> int:
 
         results = []
         raw_setup_count = 0
-        scan_status = (
-            "COMPLETE"
-            if coverage >= EOD_MIN_COVERAGE and not core_missing
-            else "INCOMPLETE"
-        )
-        if scan_status == "COMPLETE":
+        scan_status = classify_scan_status(valid_count, coverage, core_missing)
+        if scan_status in {"COMPLETE", "PARTIAL"}:
+            # Score every stock with verified, sufficiently long history. Missing
+            # histories are excluded individually; they do not suppress valid peers.
             for symbol in symbols:
                 frame = data_map.get(symbol)
                 if frame is None or len(frame) < MIN_HISTORY_BARS:
@@ -335,7 +342,7 @@ def main() -> int:
             **coverage_diagnostics,
         }
         save_reports(
-            results if scan_status == "COMPLETE" else [],
+            results if scan_status in {"COMPLETE", "PARTIAL"} else [],
             market_regime,
             scan_status,
             coverage_text,
@@ -367,12 +374,12 @@ def main() -> int:
         pd.DataFrame(diagnostics).to_csv(EOD_DIR / "diagnostics.csv", index=False)
 
         print_results(
-            results if scan_status == "COMPLETE" else [],
+            results if scan_status in {"COMPLETE", "PARTIAL"} else [],
             market_regime,
             scan_status,
             coverage_text,
         )
-        final_state = "COMPLETE" if scan_status == "COMPLETE" else "INCOMPLETE"
+        final_state = scan_status
         write_status(
             state=final_state,
             phase="FINISHED",
@@ -385,7 +392,9 @@ def main() -> int:
             mapped_equities=len(stock_token_map),
             unmapped_equities=len(unmapped),
             valid=valid_count,
-            qualified_count=len(results) if scan_status == "COMPLETE" else 0,
+            qualified_count=len(results) if scan_status in {"COMPLETE", "PARTIAL"} else 0,
+            missing_data_count=len(symbols) - valid_count,
+            core_nifty100_missing_count=len(core_missing),
             api_requests=client.request_count,
             cache_hits=cache_hits,
             api_failures=api_failures,
@@ -393,7 +402,7 @@ def main() -> int:
             current_symbol="",
             error=None,
         )
-        return 0 if scan_status == "COMPLETE" else 2
+        return 0 if scan_status in {"COMPLETE", "PARTIAL"} else 2
 
     except Exception as exc:
         message = f"{type(exc).__name__}: {str(exc)[:500]}"
