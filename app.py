@@ -82,7 +82,7 @@ if st.sidebar.button(
     "CONNECT ANGEL ONE · READ ONLY",
     type="primary",
     width="stretch",
-    disabled=_equity_feed_running or _equity_feed_window_closed,
+    disabled=_equity_feed_running,
 ):
     try:
         if not LIVE_RUNNER.exists():
@@ -150,91 +150,114 @@ st.title("📊 TRADING OS v12 — EQUITY RADAR")
 st.subheader("High-Quality Swing Setups")
 st.caption("PRE-BREAKOUT + FRESH BREAKOUT | Maximum 30 qualified stocks; no forced list")
 
-# Read-only Angel One feed health. The dashboard never logs in or places orders.
-LIVE_DIR = REPORT_DIR / "angelone_live"
-LIVE_STATUS_FILE = LIVE_DIR / "feed_status.json"
-with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
-    try:
-        live_status = json.loads(LIVE_STATUS_FILE.read_text(encoding="utf-8")) if LIVE_STATUS_FILE.exists() else {}
-    except (OSError, json.JSONDecodeError):
-        live_status = {}
-    if not live_status:
-        st.info("Live feed is not running. Start run_angelone_feed.py locally after configuring the ignored .env file.")
-    else:
-        connection = str(live_status.get("connection", "UNKNOWN")).upper()
-        provider_status = str(live_status.get("status", "UNKNOWN")).upper()
-        a, b, c, d = st.columns(4)
-        a.metric("Connection", connection)
-        b.metric("Instruments with ticks", int(live_status.get("instruments_with_ticks", 0)))
-        c.metric("Mapped NSE tokens", int(live_status.get("expected_instruments", 0)))
-        d.metric("Ticks received", int(live_status.get("tick_count", 0)))
-        st.caption(
-            f"Provider {live_status.get('provider', 'UNKNOWN')} · "
-            f"Feed {live_status.get('feed_type', 'UNKNOWN')} · "
-            f"Updated {live_status.get('updated_at_ist', 'unknown')} · "
-            f"Last tick {live_status.get('last_tick_ist', 'not received')} · "
-            f"Universe {live_status.get('universe_size', live_status.get('expected_instruments', 'unknown'))} "
-            f"· Mapped {live_status.get('mapped_instruments', live_status.get('expected_instruments', 'unknown'))}"
-        )
-        if connection != "CONNECTED":
-            st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
-        if provider_status != "RECEIVING":
-            st.warning(f"Live feed health is {provider_status}. Stale or missing ticks are not valid scan inputs.")
-        if live_status.get("error"):
-            st.error(str(live_status["error"]))
-        if int(live_status.get("unmapped_count", 0)):
-            st.warning(
-                f"{live_status.get('unmapped_count')} universe symbols could not be mapped to NSE EQ tokens. "
-                "These symbols are excluded from the live feed."
+# The live feed panel refreshes independently; the rest of the dashboard stays in place.
+@st.fragment(run_every="5s")
+def render_live_feed_panel() -> None:
+    # Read-only Angel One feed health. The dashboard never logs in or places orders.
+    LIVE_DIR = REPORT_DIR / "angelone_live"
+    LIVE_STATUS_FILE = LIVE_DIR / "feed_status.json"
+    with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
+        try:
+            live_status = json.loads(LIVE_STATUS_FILE.read_text(encoding="utf-8")) if LIVE_STATUS_FILE.exists() else {}
+        except (OSError, json.JSONDecodeError):
+            live_status = {}
+        if not live_status:
+            st.info("Live feed is not running. Start run_angelone_feed.py locally after configuring the ignored .env file.")
+        else:
+            connection = str(live_status.get("connection", "UNKNOWN")).upper()
+            provider_status = str(live_status.get("status", "UNKNOWN")).upper()
+            a, b, c, d = st.columns(4)
+            a.metric("Connection", connection)
+            b.metric("Instruments with ticks", int(live_status.get("instruments_with_ticks", 0)))
+            c.metric("Mapped NSE tokens", int(live_status.get("expected_instruments", 0)))
+            d.metric("Ticks received", int(live_status.get("tick_count", 0)))
+            st.caption(
+                f"Provider {live_status.get('provider', 'UNKNOWN')} · "
+                f"Feed {live_status.get('feed_type', 'UNKNOWN')} · "
+                f"Updated {live_status.get('updated_at_ist', 'unknown')} · "
+                f"Last tick {live_status.get('last_tick_ist', 'not received')} · "
+                f"Universe {live_status.get('universe_size', live_status.get('expected_instruments', 'unknown'))} "
+                f"· Mapped {live_status.get('mapped_instruments', live_status.get('expected_instruments', 'unknown'))}"
             )
-        session_date = str(live_status.get("session_date") or datetime.now().strftime("%Y-%m-%d"))
-        candle_file = LIVE_DIR / f"{session_date}_5m.csv"
-        if candle_file.exists():
-            try:
-                live_candles = pd.read_csv(candle_file)
-            except Exception as exc:
-                st.warning(f"Could not read live candle file: {exc}")
-            else:
-                if not live_candles.empty:
-                    st.dataframe(live_candles.sort_values("timestamp", ascending=False).head(20),
-                                 width="stretch", hide_index=True)
-                else:
-                    st.info("No 5-minute candles have been received for this session yet.")
-
-        intraday_dir = LIVE_DIR / "intraday"
-        summaries = sorted(intraday_dir.glob("*_summary.json"), key=lambda path: path.stat().st_mtime, reverse=True) if intraday_dir.exists() else []
-        if summaries:
-            latest_summary_path = summaries[0]
-            try:
-                intraday_summary = json.loads(latest_summary_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                intraday_summary = {}
-            if intraday_summary:
-                st.markdown("### Latest live intraday scan")
-                x, y, z, w = st.columns(4)
-                x.metric("Scan", intraday_summary.get("scan_mode", "UNKNOWN"))
-                y.metric("Status", intraday_summary.get("scan_status", "UNKNOWN"))
-                z.metric("Candidates", int(intraday_summary.get("candidate_count", 0)))
-                w.metric("Live coverage", f"{float(intraday_summary.get('coverage_pct', 0)):.1f}%")
-                candidates_path = latest_summary_path.with_name(
-                    latest_summary_path.name.replace("_summary.json", "_candidates.csv")
+            if connection != "CONNECTED":
+                st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
+            elif provider_status in {"WAITING_FOR_TICKS", "STALE"}:
+                market_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+                regular_cash_hours = (
+                    market_now.weekday() < 5
+                    and clock_time(9, 15) <= market_now.time() <= clock_time(15, 30)
                 )
-                if candidates_path.exists():
-                    try:
-                        intraday_candidates = pd.read_csv(candidates_path)
-                    except Exception as exc:
-                        st.warning(f"Could not read intraday scan candidates: {exc}")
-                    else:
-                        if not intraday_candidates.empty:
-                            st.dataframe(intraday_candidates, width="stretch", hide_index=True)
-                        elif intraday_summary.get("scan_status") == "COMPLETE":
-                            st.info("No intraday candidates met the rules. No-trade is valid.")
-                if intraday_summary.get("scan_status") != "COMPLETE":
+                if regular_cash_hours:
                     st.warning(
-                        f"Intraday shortlist suppressed: {intraday_summary.get('block_reason', 'feed coverage or data quality gate failed')}."
+                        "Angel One WebSocket is connected, but fresh ticks are not arriving. "
+                        "Treat displayed prices as stale until tick freshness returns."
                     )
-        st.caption("Prices are built from Angel One SmartAPI Snap Quote ticks. Volume is reconstructed from cumulative day-volume changes; first observations after the opening bucket are marked partial. No order functions are used.")
+                else:
+                    st.info(
+                        "Angel One WebSocket is connected. No fresh ticks are currently arriving; "
+                        "this is expected outside regular NSE cash-market hours or on exchange holidays. "
+                        "The feed will remain connected and wait for data."
+                    )
+            elif provider_status != "RECEIVING":
+                st.warning(f"Live feed health is {provider_status}. Stale or missing ticks are not valid scan inputs.")
+            if live_status.get("error"):
+                st.error(str(live_status["error"]))
+            if int(live_status.get("unmapped_count", 0)):
+                st.warning(
+                    f"{live_status.get('unmapped_count')} universe symbols could not be mapped to NSE EQ tokens. "
+                    "These symbols are excluded from the live feed."
+                )
+            session_date = str(live_status.get("session_date") or datetime.now().strftime("%Y-%m-%d"))
+            candle_file = LIVE_DIR / f"{session_date}_5m.csv"
+            if candle_file.exists():
+                try:
+                    live_candles = pd.read_csv(candle_file)
+                except Exception as exc:
+                    st.warning(f"Could not read live candle file: {exc}")
+                else:
+                    if not live_candles.empty:
+                        st.dataframe(live_candles.sort_values("timestamp", ascending=False).head(20),
+                                     width="stretch", hide_index=True)
+                    else:
+                        st.info("No 5-minute candles have been received for this session yet.")
+    
+            intraday_dir = LIVE_DIR / "intraday"
+            summaries = sorted(intraday_dir.glob("*_summary.json"), key=lambda path: path.stat().st_mtime, reverse=True) if intraday_dir.exists() else []
+            if summaries:
+                latest_summary_path = summaries[0]
+                try:
+                    intraday_summary = json.loads(latest_summary_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    intraday_summary = {}
+                if intraday_summary:
+                    st.markdown("### Latest live intraday scan")
+                    x, y, z, w = st.columns(4)
+                    x.metric("Scan", intraday_summary.get("scan_mode", "UNKNOWN"))
+                    y.metric("Status", intraday_summary.get("scan_status", "UNKNOWN"))
+                    z.metric("Candidates", int(intraday_summary.get("candidate_count", 0)))
+                    w.metric("Live coverage", f"{float(intraday_summary.get('coverage_pct', 0)):.1f}%")
+                    candidates_path = latest_summary_path.with_name(
+                        latest_summary_path.name.replace("_summary.json", "_candidates.csv")
+                    )
+                    if candidates_path.exists():
+                        try:
+                            intraday_candidates = pd.read_csv(candidates_path)
+                        except Exception as exc:
+                            st.warning(f"Could not read intraday scan candidates: {exc}")
+                        else:
+                            if not intraday_candidates.empty:
+                                st.dataframe(intraday_candidates, width="stretch", hide_index=True)
+                            elif intraday_summary.get("scan_status") == "COMPLETE":
+                                st.info("No intraday candidates met the rules. No-trade is valid.")
+                    if intraday_summary.get("scan_status") != "COMPLETE":
+                        st.warning(
+                            f"Intraday shortlist suppressed: {intraday_summary.get('block_reason', 'feed coverage or data quality gate failed')}."
+                        )
+            st.caption("Prices are built from Angel One SmartAPI Snap Quote ticks. Volume is reconstructed from cumulative day-volume changes; first observations after the opening bucket are marked partial. No order functions are used.")
+    
 
+
+render_live_feed_panel()
 st.divider()
 with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=True):
     engine_summary_path = REPORT_DIR / "stock_engine_summary.json"
