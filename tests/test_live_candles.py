@@ -58,6 +58,33 @@ class LiveCandleTests(unittest.TestCase):
         self.assertEqual(len(self.builder.to_frame()), 1)
         self.assertEqual(self.builder.to_frame().iloc[0]["close"], 100)
 
+    def test_status_reports_recent_tick_and_age(self):
+        self.builder.process_tick(tick("123", "2026-12-07T09:18:00", 100, 10, 1))
+        status = self.builder.status(
+            as_of=datetime(2026, 12, 7, 9, 19, tzinfo=IST)
+        )
+        self.assertEqual(status["status"], "RECEIVING")
+        self.assertEqual(status["last_tick_age_seconds"], 60.0)
+
+    def test_status_marks_old_ticks_stale(self):
+        self.builder.process_tick(tick("123", "2026-12-07T09:18:00", 100, 10, 1))
+        status = self.builder.status(
+            as_of=datetime(2026, 12, 7, 9, 22, 1, tzinfo=IST)
+        )
+        self.assertEqual(status["status"], "STALE")
+        self.assertEqual(status["last_tick_age_seconds"], 241.0)
+
+    def test_status_waits_when_no_ticks_have_arrived(self):
+        status = self.builder.status(
+            as_of=datetime(2026, 12, 7, 9, 20, tzinfo=IST)
+        )
+        self.assertEqual(status["status"], "WAITING_FOR_TICKS")
+        self.assertIsNone(status["last_tick_age_seconds"])
+
+    def test_status_rejects_naive_as_of(self):
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            self.builder.status(as_of=datetime(2026, 12, 7, 10, 0))
+
     def test_rejects_naive_completion_cutoff(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             self.builder.to_frame(completed_before=datetime(2026, 12, 7, 10, 0))
