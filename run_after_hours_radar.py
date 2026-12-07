@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from scanner.core.downloader import get_nifty50_next50_symbols, get_nifty_total_market_symbols
-from scanner.live.angelone import load_shared_subscription_map, login_read_only
+from scanner.live.angelone import AngelOneCredentials, load_shared_subscription_map, login_read_only
 from scanner.live.eod_history import AngelOneDailyHistoryClient, MINIMUM_HISTORY_BARS
 from scanner.core.scoring import score_stock
 from run_scan import (
@@ -95,6 +95,8 @@ def main() -> int:
     now = datetime.now(IST)
     as_of = latest_completed_as_of(now)
     acquire_lock()
+    api = None
+    credentials = None
     write_status(
         state="RUNNING",
         phase="INITIALISING",
@@ -131,7 +133,8 @@ def main() -> int:
             unmapped_symbols=unmapped,
             total=len(stock_token_map) + 1,
         )
-        api, _, _ = login_read_only()
+        credentials = AngelOneCredentials.from_environment()
+        api, _, _ = login_read_only(credentials)
         write_status(phase="FETCHING_NIFTY_BENCHMARK", connection="REST_AUTHENTICATED")
 
         client = AngelOneDailyHistoryClient(api)
@@ -373,6 +376,12 @@ def main() -> int:
         print(f"AFTER-HOURS RADAR FAILED: {message}", flush=True)
         return 1
     finally:
+        if api is not None and credentials is not None:
+            try:
+                api.terminateSession(credentials.client_code)
+                print("Angel One read-only REST session terminated.", flush=True)
+            except Exception as exc:
+                print(f"REST session cleanup warning: {type(exc).__name__}: {exc}", flush=True)
         try:
             LOCK_FILE.unlink(missing_ok=True)
         except OSError:
