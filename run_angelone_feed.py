@@ -1,6 +1,7 @@
-"""Run the Angel One feed and local 10:00/10:30 live intraday scans.
+"""Run the Angel One feed continuously and local 10:00/10:30 live intraday scans.
 
-Start before the NSE cash session and keep the PC and internet connected.
+The read-only connection may be started at any time and remains active until
+manually stopped. Live ticks and scans still depend on exchange data/session hours.
 The 2:30 PM BTST/swing scan remains on its existing daily-history workflow for
 now; its live snapshot integration is a separate follow-up.
 """
@@ -8,7 +9,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import datetime, time as clock_time
+from datetime import datetime
 from pathlib import Path
 from threading import Event, Thread
 from zoneinfo import ZoneInfo
@@ -29,8 +30,8 @@ SCAN_SLOTS = {
 
 def main() -> int:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    today = datetime.now(IST).date().isoformat()
-    candle_file = OUTPUT_DIR / f"{today}_5m.csv"
+    session_date = datetime.now(IST).date()
+    candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
     status_file = OUTPUT_DIR / "feed_status.json"
 
     token_map, missing = load_universe_token_map()
@@ -54,9 +55,6 @@ def main() -> int:
         """Keep the read-only WebSocket alive across SDK retry exhaustion."""
         retry_delay = 5
         while not stop_event.is_set():
-            if datetime.now(IST).time() >= clock_time(15, 40):
-                break
-
             attempt_started = time.monotonic()
             try:
                 set_status("CONNECTING" if state["reconnect_attempts"] == 0 else "RECONNECTING")
@@ -72,7 +70,7 @@ def main() -> int:
                 state["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
                 set_status("FAILED")
 
-            if stop_event.is_set() or datetime.now(IST).time() >= clock_time(15, 40):
+            if stop_event.is_set():
                 break
 
             state["reconnect_attempts"] += 1
@@ -105,7 +103,7 @@ def main() -> int:
     )
     print(
         "Scheduled live scans: 10:00 AM and 10:30 AM IST. "
-        "Read-only automatic reconnect is enabled. No order APIs are called. "
+        "Read-only automatic reconnect is enabled across market sessions. No order APIs are called. "
         "Press Ctrl+C to stop.",
         flush=True,
     )
@@ -113,10 +111,16 @@ def main() -> int:
     try:
         while not stop_event.is_set():
             now = datetime.now(IST)
-            if now.time() >= clock_time(15, 40):
-                print("NSE feed session window ended; stopping feed runner.", flush=True)
-                stop_event.set()
-                break
+            if now.date() != session_date:
+                # Preserve the previous session file before switching to the new date.
+                builder.save_csv(candle_file)
+                session_date = now.date()
+                candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
+                completed_scans.clear()
+                print(
+                    f"New IST date {session_date.isoformat()}; daily scan slots reset.",
+                    flush=True,
+                )
 
             builder.save_csv(candle_file)
             health = builder.status(as_of=now)
