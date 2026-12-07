@@ -43,16 +43,47 @@ EOD_MIN_COVERAGE = 0.95
 
 
 def write_status(**updates) -> dict:
-    EOD_DIR.mkdir(parents=True, exist_ok=True)
+    """Persist progress without letting transient Windows file locks abort the scan."""
+    previous = {}
     try:
-        previous = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        previous = {}
+        EOD_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            previous = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = {}
+    except OSError as exc:
+        print(f"STATUS UPDATE WARNING: could not prepare status directory: {exc}", flush=True)
+
     previous.update(updates)
     previous["updated_at_ist"] = datetime.now(IST).isoformat()
-    temporary = STATUS_FILE.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(previous, indent=2), encoding="utf-8")
-    temporary.replace(STATUS_FILE)
+    temporary = STATUS_FILE.with_name(
+        f"{STATUS_FILE.name}.{os.getpid()}.{time.time_ns()}.tmp"
+    )
+    try:
+        temporary.write_text(json.dumps(previous, indent=2), encoding="utf-8")
+        for attempt in range(5):
+            try:
+                # A unique same-directory temp file avoids collisions between
+                # stale/concurrent writers; retries handle transient Windows locks.
+                os.replace(temporary, STATUS_FILE)
+                return previous
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.1 * (2 ** attempt))
+    except OSError as exc:
+        # Status is only progress telemetry. A locked status file must not
+        # discard hundreds of successfully cached/fetched daily histories.
+        print(
+            f"STATUS UPDATE WARNING: could not publish {STATUS_FILE}: "
+            f"{type(exc).__name__}: {exc}",
+            flush=True,
+        )
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
     return previous
 
 

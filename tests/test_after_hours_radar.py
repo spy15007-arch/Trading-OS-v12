@@ -1,10 +1,15 @@
+import json
 import unittest
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 
+import run_after_hours_radar as radar
 from run_after_hours_radar import latest_completed_as_of, market_regime_from_history
 
 
@@ -31,6 +36,51 @@ class AfterHoursRadarTests(unittest.TestCase):
     def test_market_regime_returns_known_label_for_long_benchmark(self):
         frame = pd.DataFrame({"Close": np.linspace(100, 180, 250)})
         self.assertEqual(market_regime_from_history(frame), "BULLISH")
+
+    def test_write_status_retries_transient_windows_permission_error(self):
+        with TemporaryDirectory() as directory:
+            status_path = Path(directory) / "status.json"
+            real_replace = radar.os.replace
+            attempts = {"count": 0}
+
+            def flaky_replace(source, destination):
+                attempts["count"] += 1
+                if attempts["count"] < 3:
+                    raise PermissionError(5, "Access is denied", str(destination))
+                return real_replace(source, destination)
+
+            with (
+                patch.object(radar, "EOD_DIR", Path(directory)),
+                patch.object(radar, "STATUS_FILE", status_path),
+                patch.object(radar.os, "replace", side_effect=flaky_replace),
+                patch.object(radar.time, "sleep"),
+            ):
+                result = radar.write_status(state="RUNNING", processed=64)
+
+            self.assertEqual(attempts["count"], 3)
+            self.assertEqual(result["processed"], 64)
+            saved = json.loads(status_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["state"], "RUNNING")
+            self.assertEqual(saved["processed"], 64)
+
+    def test_write_status_lock_failure_does_not_abort_scan(self):
+        with TemporaryDirectory() as directory:
+            status_path = Path(directory) / "status.json"
+            with (
+                patch.object(radar, "EOD_DIR", Path(directory)),
+                patch.object(radar, "STATUS_FILE", status_path),
+                patch.object(
+                    radar.os, "replace",
+                    side_effect=PermissionError(5, "Access is denied", str(status_path)),
+                ),
+                patch.object(radar.time, "sleep"),
+            ):
+                result = radar.write_status(state="RUNNING", processed=65)
+
+            self.assertEqual(result["state"], "RUNNING")
+            self.assertEqual(result["processed"], 65)
+            self.assertFalse(status_path.exists())
+            self.assertEqual(list(Path(directory).glob("*.tmp")), [])
 
 
 if __name__ == "__main__":
