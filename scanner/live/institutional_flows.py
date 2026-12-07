@@ -129,6 +129,17 @@ def parse_participant_oi_csv(text: str, *, report_date: date) -> dict[str, Any]:
     if not long_col or not short_col:
         raise ValueError("NSE participant OI CSV lacks index-futures long/short columns.")
 
+    optional_position_columns = {
+        "index_call_long": ("optionindexcalllong", "indexoptioncalllong"),
+        "index_call_short": ("optionindexcallshort", "indexoptioncallshort"),
+        "index_put_long": ("optionindexputlong", "indexoptionputlong"),
+        "index_put_short": ("optionindexputshort", "indexoptionputshort"),
+    }
+    resolved_optional = {
+        label: next((columns[key] for key in aliases if key in columns), None)
+        for label, aliases in optional_position_columns.items()
+    }
+
     participants: dict[str, dict[str, int]] = {}
     for _, row in frame.iterrows():
         participant = str(row.get(participant_col, "")).strip().upper()
@@ -141,11 +152,27 @@ def parse_participant_oi_csv(text: str, *, report_date: date) -> dict[str, Any]:
         short_value = _number(row.get(short_col))
         if long_value is None or short_value is None:
             continue
-        participants[label] = {
+        item = {
             "index_futures_long": int(long_value),
             "index_futures_short": int(short_value),
             "index_futures_net": int(long_value - short_value),
         }
+        optional_values = {}
+        for label_name, column_name in resolved_optional.items():
+            value = _number(row.get(column_name)) if column_name else None
+            optional_values[label_name] = int(value) if value is not None else None
+        item.update(optional_values)
+        call_long = optional_values.get("index_call_long")
+        call_short = optional_values.get("index_call_short")
+        put_long = optional_values.get("index_put_long")
+        put_short = optional_values.get("index_put_short")
+        if all(value is not None for value in (call_long, call_short, put_long, put_short)):
+            item["index_options_long_total"] = call_long + put_long
+            item["index_options_short_total"] = call_short + put_short
+            item["index_options_net_total"] = (
+                call_long + put_long - call_short - put_short
+            )
+        participants[label] = item
     if "FII" not in participants:
         raise ValueError("NSE participant OI CSV did not contain an FII/FPI row.")
     return {
