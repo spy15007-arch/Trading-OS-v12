@@ -44,8 +44,8 @@ class OptionOIMetricsTests(unittest.TestCase):
             {"token": "p1", "option_type": "PE", "strike": 22000, "ltp": 100, "open_interest": 1000},
         ]
         current = [
-            {"token": "c1", "option_type": "CE", "strike": 22000, "ltp": 110, "open_interest": 1100},
-            {"token": "p1", "option_type": "PE", "strike": 22000, "ltp": 90, "open_interest": 1300},
+            {"token": "c1", "option_type": "CE", "strike": 22000, "ltp": 110, "open_interest": 1100, "quote_age_seconds": 5},
+            {"token": "p1", "option_type": "PE", "strike": 22000, "ltp": 90, "open_interest": 1300, "quote_age_seconds": 5},
         ]
         result = calculate_option_oi_metrics(current, previous)
         self.assertAlmostEqual(result["pcr"], 1300 / 1100)
