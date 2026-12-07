@@ -60,7 +60,7 @@ st.sidebar.markdown("**Market data:** READ ONLY")
 st.sidebar.markdown("**Broker order placement:** DISABLED")
 st.sidebar.caption("Signal research and paper tracking only. Manual execution remains separate.")
 st.sidebar.divider()
-st.sidebar.markdown("### ANGEL ONE EQUITY FEED · READ ONLY")
+st.sidebar.markdown("### ANGEL ONE SHARED FEED · READ ONLY")
 
 _equity_feed_status = read_equity_feed_status()
 _equity_feed_heartbeat = feed_heartbeat_is_active(_equity_feed_status)
@@ -165,11 +165,11 @@ def render_live_feed_panel() -> None:
             st.info("Live feed is not running. Start run_angelone_feed.py locally after configuring the ignored .env file.")
         else:
             connection = str(live_status.get("connection", "UNKNOWN")).upper()
-            provider_status = str(live_status.get("status", "UNKNOWN")).upper()
+            provider_status = str(live_status.get("equity_status", live_status.get("status", "UNKNOWN"))).upper()
             a, b, c, d = st.columns(4)
             a.metric("Connection", connection)
             b.metric("Instruments with ticks", int(live_status.get("instruments_with_ticks", 0)))
-            c.metric("Mapped NSE tokens", int(live_status.get("expected_instruments", 0)))
+            c.metric("Mapped NSE tokens", int(live_status.get("mapped_equity_instruments", live_status.get("mapped_instruments", 0))))
             d.metric("Ticks received", int(live_status.get("tick_count", 0)))
             st.caption(
                 f"Provider {live_status.get('provider', 'UNKNOWN')} · "
