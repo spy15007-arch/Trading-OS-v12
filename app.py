@@ -10,6 +10,9 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
 
+from scanner.market_positioning import build_live_market_positioning
+from scanner.live.institutional_flows import fetch_institutional_data
+
 
 REPORT_DIR = Path("reports")
 REPORT_FILE = REPORT_DIR / "swing_scan.csv"
@@ -387,6 +390,216 @@ def render_after_hours_radar_panel() -> None:
 
 
 render_after_hours_radar_panel()
+
+
+def render_market_positioning_panel() -> None:
+    """Display read-only five-factor positioning context; never emits trade orders."""
+    shared_dir = Path.home() / ".trading_intelligence" / "angelone_shared"
+    institutional_dir = shared_dir / "institutional"
+    institutional_file = institutional_dir / "latest.json"
+
+    with st.expander("MARKET POSITIONING & CONFIRMATION", expanded=True):
+        st.caption(
+            "Price/volume · India VIX risk regime · index-futures price/OI · "
+            "manual options-chain OI · NSE FII/DII and participant positioning. "
+            "Research confirmation only; no automatic trade trigger."
+        )
+        selected_index = st.selectbox(
+            "Index for positioning view",
+            options=["NIFTY", "BANKNIFTY", "SENSEX"],
+            key="positioning_underlying",
+        )
+        refresh_column, note_column = st.columns([1, 2.8])
+        with refresh_column:
+            refresh_institutions = st.button(
+                "REFRESH NSE FII/DII DATA",
+                key="refresh_nse_institutional_data",
+            )
+        with note_column:
+            st.caption(
+                "Manual, read-only refresh. NSE cash figures are provisional; "
+                "participant-wise derivatives OI is an end-of-day report."
+            )
+        if refresh_institutions:
+            try:
+                with st.spinner("Fetching official NSE institutional reports..."):
+                    fresh = fetch_institutional_data()
+                st.success(
+                    f"NSE cash flows updated for {fresh.get('cash_date')}; "
+                    f"participant OI date: {(fresh.get('participant_oi') or {}).get('date', 'unavailable')}."
+                )
+            except Exception as exc:
+                st.warning(
+                    f"NSE institutional refresh failed ({type(exc).__name__}: {str(exc)[:180]}). "
+                    "Previously cached reports, if any, remain available."
+                )
+
+        try:
+            snapshot = build_live_market_positioning(
+                selected_index,
+                shared_dir=shared_dir,
+                institutional_file=institutional_file,
+            )
+        except Exception as exc:
+            st.error(f"Market positioning could not be calculated safely: {type(exc).__name__}: {exc}")
+            return
+
+        confluence = snapshot["confluence"]
+        status = confluence["status"]
+        if status == "BULLISH CONFIRMATION":
+            st.success(status)
+        elif status == "BEARISH CONFIRMATION":
+            st.error(status)
+        elif status == "MIXED EVIDENCE":
+            st.warning(status)
+        else:
+            st.info(status)
+
+        c1, c2, c3, c4, c5 = st.columns(5)
+        c1.metric(
+            "Price / Volume",
+            snapshot["price_trend"],
+            f"{snapshot['price_change_pct']:+.2f}%" if snapshot["price_change_pct"] is not None else "Change unavailable",
+        )
+        c2.metric(
+            "India VIX",
+            f"{snapshot['vix_level']:.2f}" if snapshot["vix_level"] is not None else "—",
+            snapshot["vix_regime"],
+        )
+        futures = snapshot["futures"]
+        c3.metric(
+            "Index Futures",
+            futures["label"],
+            f"ΔOI {futures['oi_change']:+,}" if futures["oi_change"] is not None else "OI baseline unavailable",
+        )
+        options = snapshot["options"]
+        c4.metric(
+            "Options PCR",
+            f"{options['pcr']:.2f}" if options.get("pcr") is not None else "—",
+            options.get("oi_bias", "INSUFFICIENT DATA"),
+        )
+        c5.metric("FII/DII Context", snapshot["institutional_bias"])
+
+        evidence = [
+            {"Evidence group": "Price trend and volume",
+             "Reading": snapshot["price_trend"],
+             "Detail": (
+                 f"Day change {snapshot['price_change_pct']:+.2f}% · "
+                 f"front-month futures volume {snapshot['price_volume']:,.0f} · "
+                 f"tick age {snapshot['price_tick_age_seconds']}s"
+                 if snapshot["price_change_pct"] is not None and snapshot["price_volume"] is not None
+                 else "Fresh spot tick and day volume are required"
+             )},
+            {"Evidence group": "India VIX",
+             "Reading": snapshot["vix_regime"],
+             "Detail": (
+                 f"Level {snapshot['vix_level']:.2f} · tick age {snapshot['vix_tick_age_seconds']}s"
+                 if snapshot["vix_level"] is not None else "Fresh India VIX tick required"
+             )},
+            {"Evidence group": "Index futures price / OI",
+             "Reading": futures["label"],
+             "Detail": (
+                 f"Price change {futures['price_change_pct']:+.3f}% · "
+                 f"OI change {futures['oi_change']:+,} ({futures['oi_change_pct']:+.3f}%)"
+                 if futures["oi_change"] is not None and futures["oi_change_pct"] is not None
+                 else "Two same-contract five-minute observations are required"
+             )},
+            {"Evidence group": "Options-chain OI / PCR",
+             "Reading": options.get("oi_bias", "INSUFFICIENT DATA"),
+             "Detail": (
+                 f"Source {options.get('source', '—')} · expiry {options.get('expiry', '—')} · "
+                 f"PCR {options.get('pcr') if options.get('pcr') is not None else '—'} · "
+                 f"snapshot age {options.get('age_seconds', '—')}s"
+             )},
+            {"Evidence group": "FII/DII cash and derivatives",
+             "Reading": snapshot["institutional_bias"],
+             "Detail": (
+                 f"Cash report {snapshot.get('institutional_cash_date') or 'unavailable'} · "
+                 f"participant OI {snapshot.get('participant_oi_date') or 'unavailable'}"
+             )},
+        ]
+        st.dataframe(pd.DataFrame(evidence), width="stretch", hide_index=True)
+
+        if institutional_file.is_file():
+            try:
+                institutional_snapshot = json.loads(
+                    institutional_file.read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError):
+                institutional_snapshot = {}
+            cash_rows = [
+                {
+                    "Institution": name,
+                    "Buy (₹ Cr)": values.get("buy_value_cr"),
+                    "Sell (₹ Cr)": values.get("sell_value_cr"),
+                    "Net (₹ Cr)": values.get("net_value_cr"),
+                    "Report Date": values.get("date"),
+                    "Status": "PROVISIONAL" if values.get("provisional") else "FINAL / UNKNOWN",
+                }
+                for name, values in (institutional_snapshot.get("cash") or {}).items()
+                if name in {"FII/FPI", "DII"}
+            ]
+            if cash_rows:
+                st.markdown("**Latest FII/FPI and DII cash activity**")
+                st.dataframe(pd.DataFrame(cash_rows), width="stretch", hide_index=True)
+
+            participant_data = institutional_snapshot.get("participant_oi") or {}
+            participant_rows = []
+            for name, values in (participant_data.get("participants") or {}).items():
+                changes = (institutional_snapshot.get("participant_oi_changes") or {}).get(name, {})
+                participant_rows.append({
+                    "Participant": name,
+                    "Index Futures Long": values.get("index_futures_long"),
+                    "Index Futures Short": values.get("index_futures_short"),
+                    "Net Futures OI": values.get("index_futures_net"),
+                    "Net Futures OI Change": changes.get("index_futures_net_change"),
+                    "Index Calls Long": values.get("index_call_long"),
+                    "Index Calls Short": values.get("index_call_short"),
+                    "Index Puts Long": values.get("index_put_long"),
+                    "Index Puts Short": values.get("index_put_short"),
+                    "Report Date": participant_data.get("date"),
+                })
+            if participant_rows:
+                st.markdown("**Participant-wise index-futures positioning**")
+                st.dataframe(pd.DataFrame(participant_rows), width="stretch", hide_index=True)
+
+        history_path = institutional_dir / "cash_history.csv"
+        if history_path.is_file():
+            try:
+                cash_history = pd.read_csv(history_path)
+                if not cash_history.empty and {"date", "category", "net_value_cr"}.issubset(cash_history.columns):
+                    cash_history["date"] = pd.to_datetime(cash_history["date"], errors="coerce")
+                    cash_history["net_value_cr"] = pd.to_numeric(cash_history["net_value_cr"], errors="coerce")
+                    cash_history = cash_history.dropna(subset=["date", "net_value_cr"]).sort_values("date")
+                    window_rows = []
+                    for category in ("FII/FPI", "DII"):
+                        category_rows = cash_history[cash_history["category"].astype(str).str.upper() == category.upper()]
+                        values = []
+                        for days in (1, 5, 20):
+                            last = category_rows.drop_duplicates("date", keep="last").tail(days)
+                            values.append(last["net_value_cr"].sum() if not last.empty else None)
+                        window_rows.append({
+                            "Institution": category,
+                            "Latest 1 day (₹ Cr)": values[0],
+                            "Last 5 sessions (₹ Cr)": values[1],
+                            "Last 20 sessions (₹ Cr)": values[2],
+                        })
+                    st.markdown("**Institutional cash-flow history (₹ crore)**")
+                    st.dataframe(pd.DataFrame(window_rows), width="stretch", hide_index=True)
+            except Exception as exc:
+                st.caption(f"Institutional cash-flow history is not available: {type(exc).__name__}")
+
+        if confluence["missing"]:
+            st.caption("Insufficient evidence: " + ", ".join(confluence["missing"]))
+        st.caption(
+            f"Generated {snapshot['generated_at_utc']} · "
+            "VIX is a volatility/risk filter, not a directional vote. "
+            "Option premium/OI combinations are possible positioning clues, not proof of writing. "
+            "Stale, missing or first-baseline data is not converted into a signal."
+        )
+
+
+render_market_positioning_panel()
 st.divider()
 with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=True):
     engine_summary_path = REPORT_DIR / "stock_engine_summary.json"

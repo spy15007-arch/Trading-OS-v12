@@ -26,6 +26,7 @@ SAVE_CANDLES_SECONDS = 5
 SHARED_DIR = Path.home() / ".trading_intelligence" / "angelone_shared"
 SHARED_STATUS_FILE = SHARED_DIR / "feed_status.json"
 SHARED_TICKS_FILE = SHARED_DIR / "latest_ticks.json"
+SHARED_FUTURES_HISTORY_FILE = SHARED_DIR / "futures_history.json"
 
 
 def write_json_atomic(path: Path, payload: dict) -> None:
@@ -47,6 +48,12 @@ def main() -> int:
     status_file = OUTPUT_DIR / "feed_status.json"
 
     exchange_token_map, stock_token_map, missing, index_tokens = load_shared_subscription_map()
+    futures_tokens = {
+        label: token
+        for values in exchange_token_map.values()
+        for token, label in values.items()
+        if str(label).endswith(" FUTURES")
+    }
     stock_token_to_symbol = {token: symbol for symbol, token in stock_token_map.items()}
     token_to_symbol = {
         (exchange_type, token): symbol
@@ -62,6 +69,23 @@ def main() -> int:
     universe_size = len(stock_token_map) + len(missing)
     builder = CandleBuilder(stock_token_to_symbol)
     latest_ticks: dict[str, dict] = {}
+    futures_history: dict[str, list[dict]] = {label: [] for label in futures_tokens}
+    # Restore only this session's history for the exact currently selected futures tokens.
+    try:
+        saved_history = json.loads(SHARED_FUTURES_HISTORY_FILE.read_text(encoding="utf-8"))
+        saved_contracts = saved_history.get("contracts", {}) if isinstance(saved_history, dict) else {}
+        for label, records in saved_contracts.items():
+            active_token = futures_tokens.get(label)
+            if not active_token or not isinstance(records, list):
+                continue
+            futures_history[label] = [
+                item for item in records
+                if isinstance(item, dict)
+                and str(item.get("token", "")) == str(active_token)
+                and str(item.get("bucket_start_ist", "")).startswith(session_date.isoformat())
+            ][-3000:]
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
     tick_lock = Lock()
     shared_tick_count = 0
     last_shared_tick_ist = None
@@ -109,6 +133,35 @@ def main() -> int:
             if stamp is not None and (last_shared_tick_ist is None or stamp > last_shared_tick_ist):
                 last_shared_tick_ist = stamp
 
+            # Keep one rolling 5-minute observation per front-month index future.
+            # SmartAPI binary prices are in paise; OI is an integer contract count.
+            if symbol in futures_tokens and stamp is not None:
+                try:
+                    price = float(tick.get("last_traded_price")) / 100.0
+                    open_interest = int(tick.get("open_interest"))
+                except (TypeError, ValueError):
+                    price = 0.0
+                    open_interest = -1
+                if price > 0 and open_interest >= 0:
+                    bucket_id = int(stamp.timestamp() // 300)
+                    bucket_start = datetime.fromtimestamp(bucket_id * 300, tz=IST)
+                    observation = {
+                        "symbol": symbol,
+                        "token": token,
+                        "bucket_id": bucket_id,
+                        "bucket_start_ist": bucket_start.isoformat(),
+                        "exchange_timestamp_ms": int(stamp_ms),
+                        "ltp": round(price, 4),
+                        "open_interest": open_interest,
+                        "volume_trade_for_the_day": int(tick.get("volume_trade_for_the_day") or 0),
+                    }
+                    history = futures_history.setdefault(symbol, [])
+                    if history and history[-1].get("bucket_id") == bucket_id and history[-1].get("token") == token:
+                        history[-1] = observation
+                    else:
+                        history.append(observation)
+                        del history[:-3000]
+
     def persist_shared_ticks(now: datetime) -> None:
         with tick_lock:
             snapshot = {
@@ -117,7 +170,20 @@ def main() -> int:
                 "sequence": shared_tick_count,
                 "ticks": list(latest_ticks.values()),
             }
+            futures_snapshot = {
+                label: list(records)
+                for label, records in futures_history.items()
+            }
         write_json_atomic(SHARED_TICKS_FILE, snapshot)
+        write_json_atomic(
+            SHARED_FUTURES_HISTORY_FILE,
+            {
+                "schema_version": 1,
+                "updated_at_ist": now.isoformat(),
+                "interval_minutes": 5,
+                "contracts": futures_snapshot,
+            },
+        )
 
     def stream_worker() -> None:
         """Keep the single shared read-only WebSocket alive across SDK retry exhaustion."""
@@ -166,7 +232,8 @@ def main() -> int:
     print(
         f"SHARED Angel One feed started: {len(stock_token_map)} mapped NSE EQ instruments "
         f"out of {universe_size} Nifty Total Market symbols, plus "
-        f"{len(index_tokens)} index/VIX spot instruments; "
+        f"{len(index_tokens)} index/VIX spot instruments and "
+        f"{len(futures_tokens)} front-month index futures; "
         f"{total_subscriptions} total tokens on ONE WebSocket; "
         f"unmapped equities: {len(missing)}.",
         flush=True,
@@ -252,7 +319,9 @@ def main() -> int:
                 "universe_size": universe_size,
                 "mapped_instruments": len(stock_token_map),
                 "index_tokens": index_tokens,
-                "feed_scope": "NIFTY_TOTAL_MARKET_PLUS_NIFTY_BANKNIFTY_SENSEX_INDIA_VIX",
+                "futures_tokens": futures_tokens,
+                "futures_history_file": str(SHARED_FUTURES_HISTORY_FILE),
+                "feed_scope": "NIFTY_TOTAL_MARKET_PLUS_NIFTY_BANKNIFTY_SENSEX_INDIA_VIX_AND_INDEX_FUTURES",
                 "shared_feed": True,
                 "shared_feed_dir": str(SHARED_DIR),
                 "candle_file": str(candle_file),
@@ -305,6 +374,8 @@ def main() -> int:
             "subscribed_instruments": total_subscriptions,
             "mapped_instruments": len(stock_token_map),
             "index_tokens": index_tokens,
+            "futures_tokens": futures_tokens,
+            "futures_history_file": str(SHARED_FUTURES_HISTORY_FILE),
             "shared_feed": True,
             "shared_feed_dir": str(SHARED_DIR),
             "unmapped_symbols": missing,

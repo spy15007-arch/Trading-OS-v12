@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import unittest
+from datetime import date
 
 from scanner.live.angelone import (
     build_index_spot_token_map,
+    build_index_futures_token_map,
     build_shared_subscription_map,
 )
 
@@ -64,6 +66,53 @@ class SharedFeedMappingTests(unittest.TestCase):
         stocks = {f"STOCK{i}.NS": str(100000 + i) for i in range(1000)}
         with self.assertRaisesRegex(RuntimeError, "1000-token"):
             build_shared_subscription_map(stocks, self.records)
+
+    def test_front_month_index_futures_are_resolved_from_master(self):
+        futures = [
+            {"exch_seg": "NFO", "name": "NIFTY", "symbol": "NIFTY26NOVFUT",
+             "instrumenttype": "FUTIDX", "expiry": "26NOV2026", "token": "8001"},
+            {"exch_seg": "NFO", "name": "NIFTY", "symbol": "NIFTY31DEC26FUT",
+             "instrumenttype": "FUTIDX", "expiry": "31DEC2026", "token": "8002"},
+            {"exch_seg": "NFO", "name": "BANKNIFTY", "symbol": "BANKNIFTY30DEC26FUT",
+             "instrumenttype": "FUTIDX", "expiry": "30DEC2026", "token": "8003"},
+            {"exch_seg": "BFO", "name": "SENSEX", "symbol": "SENSEX24DEC26FUT",
+             "instrumenttype": "FUTIDX", "expiry": "24DEC2026", "token": "8004"},
+            {"exch_seg": "NFO", "name": "INDIA VIX", "symbol": "INDIAVIXFUT",
+             "instrumenttype": "FUTIDX", "expiry": "31DEC2026", "token": "8005"},
+        ]
+        result = build_index_futures_token_map(futures, as_of=date(2026, 12, 7))
+        self.assertEqual(result[2]["8002"], "NIFTY FUTURES")
+        self.assertEqual(result[2]["8003"], "BANKNIFTY FUTURES")
+        self.assertEqual(result[4]["8004"], "SENSEX FUTURES")
+        self.assertNotIn("8001", result[2])
+        self.assertNotIn("8005", result.get(2, {}))
+
+    def test_futures_resolver_rolls_to_next_contract_after_expiry(self):
+        futures = [
+            {"exch_seg": "NFO", "name": "NIFTY", "instrumenttype": "FUTIDX",
+             "expiry": "31DEC2026", "token": "8101"},
+            {"exch_seg": "NFO", "name": "NIFTY", "instrumenttype": "FUTIDX",
+             "expiry": "28JAN2027", "token": "8102"},
+        ]
+        result = build_index_futures_token_map(futures, as_of=date(2027, 1, 1))
+        self.assertEqual(result[2], {"8102": "NIFTY FUTURES"})
+
+    def test_shared_subscription_includes_futures_without_a_second_socket(self):
+        futures = [
+            {"exch_seg": "NFO", "name": "NIFTY", "instrumenttype": "FUTIDX",
+             "expiry": "31DEC2026", "token": "8201"},
+            {"exch_seg": "NFO", "name": "BANKNIFTY", "instrumenttype": "FUTIDX",
+             "expiry": "31DEC2026", "token": "8202"},
+            {"exch_seg": "BFO", "name": "SENSEX", "instrumenttype": "FUTIDX",
+             "expiry": "31DEC2026", "token": "8203"},
+        ]
+        exchange_map, labels = build_shared_subscription_map(
+            {"AAA.NS": "101"}, self.records + futures
+        )
+        self.assertEqual(exchange_map[2]["8201"], "NIFTY FUTURES")
+        self.assertEqual(exchange_map[2]["8202"], "BANKNIFTY FUTURES")
+        self.assertEqual(exchange_map[4]["8203"], "SENSEX FUTURES")
+        self.assertEqual(labels["8203"], "SENSEX FUTURES")
 
 
 if __name__ == "__main__":

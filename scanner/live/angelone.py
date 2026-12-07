@@ -261,26 +261,96 @@ def build_index_spot_token_map(
     return {exchange: values for exchange, values in result.items() if values}
 
 
+def _parse_master_expiry(value: Any):
+    """Parse Angel One instrument-master expiry strings without guessing dates."""
+    text = str(value or "").strip().upper()
+    if not text:
+        return None
+    for fmt in ("%d%b%Y", "%d-%b-%Y", "%Y-%m-%d", "%d-%m-%Y", "%Y%m%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def build_index_futures_token_map(
+    instruments: list[dict[str, Any]],
+    *,
+    as_of=None,
+) -> dict[int, dict[str, str]]:
+    """Resolve the nearest unexpired FUTIDX contract for the three supported indices.
+
+    NSE index futures use exchange type 2 and SENSEX futures use BSE FO type 4.
+    INDIA VIX is deliberately not included.
+    """
+    from datetime import date
+
+    cutoff = as_of or date.today()
+    if isinstance(cutoff, datetime):
+        cutoff = cutoff.date()
+    specs = {
+        "NIFTY": ({"NFO"}, 2, {"NIFTY", "NIFTY50"}),
+        "BANKNIFTY": ({"NFO"}, 2, {"BANKNIFTY", "NIFTYBANK"}),
+        "SENSEX": ({"BFO"}, 4, {"SENSEX", "BSESENSEX"}),
+    }
+
+    def normalize(value: Any) -> str:
+        return "".join(character for character in str(value or "").upper() if character.isalnum())
+
+    result: dict[int, dict[str, str]] = {2: {}, 4: {}}
+    for label, (exchanges, exchange_type, aliases) in specs.items():
+        candidates: list[tuple[date, str]] = []
+        for row in instruments:
+            exchange = str(row.get("exchange") or row.get("exch_seg") or "").upper().strip()
+            instrument_type = str(row.get("instrumenttype") or row.get("instrument_type") or "").upper().strip()
+            if exchange not in exchanges or instrument_type != "FUTIDX":
+                continue
+            if normalize(row.get("name")) not in aliases:
+                continue
+            expiry = _parse_master_expiry(row.get("expiry"))
+            token = str(row.get("symboltoken") or row.get("token") or "").strip()
+            if expiry is None or expiry < cutoff or not token.isdigit():
+                continue
+            candidates.append((expiry, token))
+
+        if not candidates:
+            continue
+        nearest_expiry = min(expiry for expiry, _ in candidates)
+        nearest_tokens = {token for expiry, token in candidates if expiry == nearest_expiry}
+        if len(nearest_tokens) != 1:
+            raise RuntimeError(
+                f"Angel One instrument master has ambiguous {label} front-month futures tokens "
+                f"for {nearest_expiry.isoformat()}."
+            )
+        token = nearest_tokens.pop()
+        result[exchange_type][token] = f"{label} FUTURES"
+
+    return {exchange: values for exchange, values in result.items() if values}
+
+
 def build_shared_subscription_map(
     stock_token_map: dict[str, str],
     instruments: list[dict[str, Any]],
 ) -> tuple[dict[int, dict[str, str]], dict[str, str]]:
-    """Combine equity and index tokens for one Snap Quote WebSocket subscription."""
-    shared = {1: {}, 3: {}}
+    """Combine equities, index/VIX spots and three index futures on one Snap Quote socket."""
+    shared = {1: {}, 2: {}, 3: {}, 4: {}}
     for symbol, token in stock_token_map.items():
         clean_token = str(token).strip()
         if not clean_token.isdigit():
             raise ValueError(f"Invalid NSE equity token for {symbol}.")
         shared[1][clean_token] = str(symbol)
     index_by_exchange = build_index_spot_token_map(instruments)
-    for exchange_type, values in index_by_exchange.items():
-        for token, label in values.items():
-            existing = shared.setdefault(exchange_type, {}).get(token)
-            if existing and existing != label:
-                raise RuntimeError(
-                    f"Angel One token {token} maps to both {existing} and {label}."
-                )
-            shared[exchange_type][token] = label
+    futures_by_exchange = build_index_futures_token_map(instruments)
+    for source_map in (index_by_exchange, futures_by_exchange):
+        for exchange_type, values in source_map.items():
+            for token, label in values.items():
+                existing = shared.setdefault(exchange_type, {}).get(token)
+                if existing and existing != label:
+                    raise RuntimeError(
+                        f"Angel One token {token} maps to both {existing} and {label}."
+                    )
+                shared[exchange_type][token] = label
 
     total = sum(len(tokens) for tokens in shared.values())
     if total > MAX_WEBSOCKET_SUBSCRIPTIONS:
