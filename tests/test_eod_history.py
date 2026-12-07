@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -64,7 +65,7 @@ class AngelOneDailyHistoryTests(unittest.TestCase):
                 "ABC.NS",
                 "12345",
                 target_date=date(2025, 11, 14),
-                as_of=datetime(2025, 11, 14, 18, 0, tzinfo=pd.Timestamp.now(tz="Asia/Kolkata").tz),
+                as_of=datetime(2025, 11, 14, 18, 0, tzinfo=ZoneInfo("Asia/Kolkata")),
             )
         self.assertEqual(source, "ANGELONE_HISTORICAL")
         self.assertFalse(frame.empty)
