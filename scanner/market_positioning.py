@@ -307,7 +307,20 @@ def build_live_market_positioning(
         raise ValueError("Select NIFTY, BANKNIFTY or SENSEX.")
 
     spot = _tick_price_record(tick_by_label.get(spot_label), current_time)
-    if spot and spot["age_seconds"] <= 120 and spot["close"] and spot["close"] > 0 and spot["volume"] is not None and spot["volume"] > 0:
+    future_label = f"{canonical} FUTURES"
+    future = _tick_price_record(tick_by_label.get(future_label), current_time)
+    # Spot supplies price direction; traded volume is measured from the
+    # corresponding front-month future because index spot instruments have no
+    # meaningful traded-volume series.
+    market_volume = (
+        future["volume"]
+        if future and future["age_seconds"] <= 120 and future["volume"] is not None
+        else None
+    )
+    if (
+        spot and spot["age_seconds"] <= 120 and spot["close"] and spot["close"] > 0
+        and market_volume is not None and market_volume > 0
+    ):
         day_change = (spot["ltp"] - spot["close"]) / spot["close"] * 100.0
         price_trend = "BULLISH" if day_change > 0 else ("BEARISH" if day_change < 0 else "NEUTRAL")
     else:
@@ -320,8 +333,6 @@ def build_live_market_positioning(
         if vix and vix["age_seconds"] <= 120 else "INSUFFICIENT DATA"
     )
 
-    future_label = f"{canonical} FUTURES"
-    future = _tick_price_record(tick_by_label.get(future_label), current_time)
     history_payload = _read_json(feed_dir / "futures_history.json")
     history = history_payload.get("contracts", {}).get(future_label, [])
     futures_result = {"label": "INSUFFICIENT DATA", "price_change_pct": None, "oi_change": None, "oi_change_pct": None}
@@ -420,7 +431,8 @@ def build_live_market_positioning(
         "generated_at_utc": current_time.isoformat(),
         "price_trend": price_trend,
         "price_change_pct": round(day_change, 4) if day_change is not None else None,
-        "price_volume": spot.get("volume") if spot else None,
+        "price_volume": market_volume,
+        "price_volume_source": future_label,
         "price_tick_age_seconds": round(spot["age_seconds"], 1) if spot else None,
         "vix_level": round(vix["ltp"], 2) if vix else None,
         "vix_regime": vix_regime,
