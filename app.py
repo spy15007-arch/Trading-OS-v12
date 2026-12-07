@@ -315,7 +315,7 @@ def render_after_hours_radar_panel() -> None:
             api_requests = int(eod_status.get("api_requests", eod_status.get("historical_api_requests", 0)) or 0)
             c1, c2, c3, c4, c5 = st.columns(5)
             c1.metric("Run status", state)
-            c2.metric("History processed", f"{processed}/{total}" if total else "—")
+            c2.metric("Mapped histories processed", f"{processed}/{total}" if total else "—")
             c3.metric("Valid histories", valid)
             c4.metric("Cache hits", cache_hits)
             c5.metric("Historical API calls", api_requests)
@@ -331,27 +331,35 @@ def render_after_hours_radar_panel() -> None:
                 st.error(f"After-hours radar failed: {eod_status.get('error', 'See the runner console for details.')}")
             elif state == "INCOMPLETE":
                 st.warning(
-                    f"Historical coverage is incomplete ({eod_status.get('coverage_pct', 0)}%). "
-                    "The qualified shortlist is suppressed."
+                    "The scan could not establish a valid benchmark or usable stock-history set. "
+                    "No qualified shortlist is available."
                 )
-            elif state == "COMPLETE":
-                st.success(
-                    f"Completed using Angel One daily history through "
-                    f"{eod_status.get('data_as_of', 'the last available session')}. "
-                    f"Qualified stocks: {int(eod_status.get('qualified_count', 0) or 0)}."
-                )
+            elif state in {"COMPLETE", "PARTIAL"}:
+                qualified_count = int(eod_status.get("qualified_count", 0) or 0)
+                if state == "PARTIAL":
+                    st.warning(
+                        f"PARTIAL REPORT · {valid}/{int(eod_status.get('stocks_in_universe', valid + len(eod_status.get('unavailable_symbols', []))) or 0)} "
+                        f"valid histories in the universe ({eod_status.get('coverage_pct', 0)}%). "
+                        f"{qualified_count} qualified stocks are shown below; unavailable symbols were excluded."
+                    )
+                else:
+                    st.success(
+                        f"Completed using Angel One daily history through "
+                        f"{eod_status.get('data_as_of', 'the last available session')}. "
+                        f"Qualified stocks: {qualified_count}."
+                    )
                 result_path = REPORT_DIR / "swing_scan.csv"
                 if result_path.is_file():
                     try:
                         eod_results = pd.read_csv(result_path)
                     except Exception as exc:
-                        st.warning(f"Could not read the completed radar results: {exc}")
+                        st.warning(f"Could not read the radar results: {exc}")
                     else:
                         if not eod_results.empty:
                             display_columns = [
                                 "rank", "symbol", "setup", "score", "price", "breakout_pct",
-                                "rsi", "rvol", "entry", "stop_loss", "target_1", "target_2",
-                                "target_3", "target_4",
+                                "rsi", "rvol", "entry", "stop_loss", "target_1",
+                                "target_2", "target_3", "target_4",
                             ]
                             st.dataframe(
                                 eod_results[[column for column in display_columns if column in eod_results.columns]],
@@ -359,7 +367,14 @@ def render_after_hours_radar_panel() -> None:
                                 hide_index=True,
                             )
                         else:
-                            st.info("No stocks met the strict swing-radar filters. No-trade is valid.")
+                            st.info(
+                                "No stocks passed the strict swing-radar filters among the valid histories. "
+                                "No weak candidates were added to fill the list."
+                            )
+                unavailable_symbols = eod_status.get("unavailable_symbols") or []
+                if unavailable_symbols:
+                    with st.expander(f"Unavailable / excluded symbols ({len(unavailable_symbols)})"):
+                        st.write(", ".join(unavailable_symbols))
             elif state == "RUNNING":
                 st.info("Historical scan is running. This does not depend on live market ticks.")
 
@@ -622,8 +637,22 @@ with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=Tru
             f"Generated {engine_summary.get('generated_at_ist', 'time unavailable')} · "
             f"Coverage {coverage:.1f}% · Benchmark {engine_summary.get('benchmark_status', 'UNKNOWN')}"
         )
-        if status != "COMPLETE":
-            st.warning("The stock scan is incomplete. No qualified shortlist should be acted upon.")
+        unavailable_symbols = engine_summary.get("unavailable_symbols") or []
+        if status == "PARTIAL":
+            st.warning(
+                f"PARTIAL COVERAGE · Event/anomaly alerts use {int(engine_summary.get('valid_data_count', 0))} "
+                f"valid histories out of {int(engine_summary.get('stocks_in_universe', 0))}. "
+                f"{int(engine_summary.get('unavailable_count', len(unavailable_symbols)))} unavailable or unmapped "
+                "symbols are excluded; the displayed alerts remain available for review."
+            )
+        elif status != "COMPLETE":
+            st.warning(
+                "The stock scan could not establish a usable data set. "
+                "Do not interpret the absence of alerts as a market signal."
+            )
+        if unavailable_symbols:
+            with st.expander(f"Unavailable / excluded symbols ({len(unavailable_symbols)})"):
+                st.write(", ".join(unavailable_symbols))
         if engine_alerts_path.exists():
             try:
                 anomaly_frame = pd.read_csv(engine_alerts_path)
