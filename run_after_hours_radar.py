@@ -97,6 +97,48 @@ def latest_completed_as_of(now: datetime) -> datetime:
     return current - timedelta(days=1) if cash_session else current
 
 
+def determine_scan_status(
+    valid_count: int,
+    total_count: int,
+    core_missing: list[str] | None = None,
+) -> str:
+    """Distinguish a full-universe run from a publishable partial-history run."""
+    if total_count <= 0 or valid_count <= 0:
+        return "INCOMPLETE"
+    coverage = valid_count / total_count
+    if coverage >= EOD_MIN_COVERAGE and not core_missing:
+        return "COMPLETE"
+    return "PARTIAL"
+
+
+def score_available_stocks(
+    symbols: list[str],
+    data_map: dict[str, pd.DataFrame],
+    benchmark: pd.DataFrame,
+) -> tuple[list[dict], int]:
+    """Score every universe member with valid history; missing symbols do not block others."""
+    raw_results = []
+    for symbol in symbols:
+        frame = data_map.get(symbol)
+        if frame is None or len(frame) < MIN_HISTORY_BARS:
+            continue
+        try:
+            candidate = score_stock(data=frame, benchmark=benchmark, symbol=symbol)
+        except Exception:
+            continue
+        cleaned = clean_result(candidate, symbol)
+        if cleaned:
+            raw_results.append(cleaned)
+
+    raw_setup_count = len(raw_results)
+    results = final_quality_filter(remove_duplicates(raw_results))
+    results.sort(key=lambda item: float(item.get("score", 0) or 0), reverse=True)
+    results = results[:MAX_RESULTS]
+    for rank, result in enumerate(results, 1):
+        result["rank"] = rank
+    return results, raw_setup_count
+
+
 def market_regime_from_history(benchmark: pd.DataFrame) -> str:
     if benchmark is None or len(benchmark) < 220 or "Close" not in benchmark:
         return "UNKNOWN"
@@ -273,38 +315,23 @@ def main() -> int:
         coverage_text = f"{valid_count}/{len(symbols)} ({coverage:.1%}); NIFTY 100 {core_valid}/{len(core_symbols)}"
         coverage_diagnostics = save_data_coverage(symbols, data_map)
 
-        results = []
-        raw_setup_count = 0
-        scan_status = (
-            "COMPLETE"
-            if coverage >= EOD_MIN_COVERAGE and not core_missing
-            else "INCOMPLETE"
-        )
-        if scan_status == "COMPLETE":
-            for symbol in symbols:
-                frame = data_map.get(symbol)
-                if frame is None or len(frame) < MIN_HISTORY_BARS:
-                    continue
-                try:
-                    candidate = score_stock(data=frame, benchmark=benchmark, symbol=symbol)
-                except Exception:
-                    continue
-                cleaned = clean_result(candidate, symbol)
-                if cleaned:
-                    results.append(cleaned)
-            raw_setup_count = len(results)
-            results = final_quality_filter(remove_duplicates(results))
-            results.sort(key=lambda item: float(item.get("score", 0) or 0), reverse=True)
-            results = results[:MAX_RESULTS]
-            for rank, result in enumerate(results, 1):
-                result["rank"] = rank
-            histories = {
-                key.replace(".NS", ""): value for key, value in data_map.items()
-            }
+        scan_status = determine_scan_status(valid_count, len(symbols), core_missing)
+        results, raw_setup_count = score_available_stocks(symbols, data_map, benchmark)
+
+        # Continue tracking existing outcomes from every valid history, even on
+        # partial-coverage days; unavailable symbols are simply excluded.
+        histories = {
+            key.replace(".NS", ""): value for key, value in data_map.items()
+        }
+        if histories:
             try:
                 update_trade_outcomes(results, histories)
             except Exception as exc:
                 print(f"Outcome tracker update skipped: {type(exc).__name__}: {exc}")
+
+        unavailable_symbols = [
+            item["symbol"] for item in diagnostics if item["status"] != "VALID"
+        ]
 
         engine_diagnostics, engine_alerts = inspect_universe(data_map, as_of=now)
         pd.DataFrame(engine_diagnostics).to_csv(REPORT_DIR / "stock_engine_diagnostics.csv", index=False)
@@ -321,6 +348,8 @@ def main() -> int:
             "data_as_of": target_date.isoformat(),
             "core_nifty100_valid": core_valid,
             "core_nifty100_total": len(core_symbols),
+            "unavailable_count": len(unavailable_symbols),
+            "unavailable_symbols": unavailable_symbols,
         }
         engine_summary_tmp = (REPORT_DIR / "stock_engine_summary.json").with_suffix(".json.tmp")
         engine_summary_tmp.write_text(json.dumps(engine_summary, indent=2), encoding="utf-8")
@@ -335,7 +364,7 @@ def main() -> int:
             **coverage_diagnostics,
         }
         save_reports(
-            results if scan_status == "COMPLETE" else [],
+            results,
             market_regime,
             scan_status,
             coverage_text,
@@ -354,6 +383,8 @@ def main() -> int:
             "core_nifty100_valid": core_valid,
             "core_nifty100_total": len(core_symbols),
             "core_nifty100_missing": core_missing,
+            "unavailable_count": len(unavailable_symbols),
+            "unavailable_symbols": unavailable_symbols,
             "minimum_coverage_required_pct": EOD_MIN_COVERAGE * 100,
             "historical_api_requests": client.request_count,
             "cache_hits": cache_hits,
@@ -367,12 +398,12 @@ def main() -> int:
         pd.DataFrame(diagnostics).to_csv(EOD_DIR / "diagnostics.csv", index=False)
 
         print_results(
-            results if scan_status == "COMPLETE" else [],
+            results,
             market_regime,
             scan_status,
             coverage_text,
         )
-        final_state = "COMPLETE" if scan_status == "COMPLETE" else "INCOMPLETE"
+        final_state = scan_status
         write_status(
             state=final_state,
             phase="FINISHED",
@@ -385,7 +416,8 @@ def main() -> int:
             mapped_equities=len(stock_token_map),
             unmapped_equities=len(unmapped),
             valid=valid_count,
-            qualified_count=len(results) if scan_status == "COMPLETE" else 0,
+            qualified_count=len(results),
+            unavailable_symbols=unavailable_symbols,
             api_requests=client.request_count,
             cache_hits=cache_hits,
             api_failures=api_failures,
@@ -393,7 +425,9 @@ def main() -> int:
             current_symbol="",
             error=None,
         )
-        return 0 if scan_status == "COMPLETE" else 2
+        # A PARTIAL run is a successful publication: it includes candidates
+        # from valid histories and explicitly lists unavailable symbols.
+        return 0 if scan_status in {"COMPLETE", "PARTIAL"} else 2
 
     except Exception as exc:
         message = f"{type(exc).__name__}: {str(exc)[:500]}"
