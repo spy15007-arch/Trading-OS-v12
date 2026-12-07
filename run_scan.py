@@ -379,21 +379,30 @@ def build_markdown(results, market_regime, status, coverage_text, summary=None):
         "",
     ]
 
-    if status != "COMPLETE":
+    if status not in {"COMPLETE", "PARTIAL"}:
         lines += [
             "## Important: scan incomplete",
             "",
             (
-                "The shortlist is not reliable because the benchmark, "
-                "constituents, or enough stock histories could not be downloaded."
+                "A valid benchmark or usable stock-history set was unavailable, "
+                "so no qualified shortlist is published."
             ),
-            (
-                "Do not interpret zero candidates as a market signal. "
-                "Retry after data access is restored."
-            ),
+            "Do not interpret zero candidates as a market signal. Retry after data access is restored.",
             "",
         ]
         return "\n".join(lines) + "\n"
+
+    if status == "PARTIAL":
+        lines += [
+            "## Important: partial coverage",
+            "",
+            (
+                "Candidates below were scored only from stocks with valid daily history. "
+                "Unavailable or unmapped symbols were excluded; this is not a full-universe scan."
+            ),
+            "Keep the reduced coverage in mind and verify current prices and data before any manual decision.",
+            "",
+        ]
 
     if not results:
         lines += [
@@ -637,12 +646,18 @@ def print_results(results, market_regime, status, coverage_text):
     )
     print("=" * 78)
 
-    if status != "COMPLETE":
+    if status not in {"COMPLETE", "PARTIAL"}:
         print(
-            "SCAN INCOMPLETE — do not treat an empty list "
-            "as a valid market signal."
+            "SCAN INCOMPLETE — a valid benchmark or usable stock-history set "
+            "was unavailable; no qualified shortlist is published."
         )
         return
+
+    if status == "PARTIAL":
+        print(
+            "PARTIAL COVERAGE — the shortlist below uses only stocks with valid "
+            "history; unavailable/unmapped symbols were excluded."
+        )
 
     if not results:
         print(
