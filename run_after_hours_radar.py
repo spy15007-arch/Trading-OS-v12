@@ -15,12 +15,11 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from scanner.core.downloader import get_nifty_total_market_symbols
+from scanner.core.downloader import get_nifty50_next50_symbols, get_nifty_total_market_symbols
 from scanner.live.angelone import load_shared_subscription_map, login_read_only
 from scanner.live.eod_history import AngelOneDailyHistoryClient, MINIMUM_HISTORY_BARS
 from scanner.core.scoring import score_stock
 from run_scan import (
-    MIN_COVERAGE,
     MIN_HISTORY_BARS,
     REPORT_DIR,
     clean_result,
@@ -32,6 +31,7 @@ from run_scan import (
     summarize_trade_outcomes,
 )
 from scanner.core.outcome_tracker import update_trade_outcomes
+from scanner.stock_engine import inspect_universe
 
 IST = ZoneInfo("Asia/Kolkata")
 EOD_DIR = REPORT_DIR / "angelone_eod"
@@ -39,6 +39,7 @@ STATUS_FILE = EOD_DIR / "status.json"
 LOCK_FILE = EOD_DIR / "runner.lock"
 MAX_RESULTS = 30
 MAX_HISTORY_AGE_DAYS = 5
+EOD_MIN_COVERAGE = 0.95
 
 
 def write_status(**updates) -> dict:
@@ -114,6 +115,7 @@ def main() -> int:
 
     try:
         write_status(phase="LOADING_UNIVERSE")
+        core_symbols = get_nifty50_next50_symbols()
         symbols = get_nifty_total_market_symbols()
         _, stock_token_map, unmapped, index_tokens = load_shared_subscription_map()
         if len(stock_token_map) < 100:
@@ -232,12 +234,18 @@ def main() -> int:
 
         valid_count = len(data_map)
         coverage = valid_count / len(symbols) if symbols else 0.0
-        coverage_text = f"{valid_count}/{len(symbols)} ({coverage:.1%})"
+        core_missing = [symbol for symbol in core_symbols if symbol not in data_map]
+        core_valid = len(core_symbols) - len(core_missing)
+        coverage_text = f"{valid_count}/{len(symbols)} ({coverage:.1%}); NIFTY 100 {core_valid}/{len(core_symbols)}"
         coverage_diagnostics = save_data_coverage(symbols, data_map)
 
         results = []
         raw_setup_count = 0
-        scan_status = "COMPLETE" if coverage >= MIN_COVERAGE else "INCOMPLETE"
+        scan_status = (
+            "COMPLETE"
+            if coverage >= EOD_MIN_COVERAGE and not core_missing
+            else "INCOMPLETE"
+        )
         if scan_status == "COMPLETE":
             for symbol in symbols:
                 frame = data_map.get(symbol)
@@ -264,6 +272,26 @@ def main() -> int:
             except Exception as exc:
                 print(f"Outcome tracker update skipped: {type(exc).__name__}: {exc}")
 
+        engine_diagnostics, engine_alerts = inspect_universe(data_map, as_of=now)
+        pd.DataFrame(engine_diagnostics).to_csv(REPORT_DIR / "stock_engine_diagnostics.csv", index=False)
+        pd.DataFrame(engine_alerts).to_csv(REPORT_DIR / "stock_engine_alerts.csv", index=False)
+        engine_summary = {
+            "scan_status": scan_status,
+            "stocks_in_universe": len(symbols),
+            "valid_data_count": valid_count,
+            "coverage_pct": round(coverage * 100, 2),
+            "anomaly_count": len(engine_alerts),
+            "generated_at_ist": now.isoformat(),
+            "benchmark_status": "PASS",
+            "data_provider": "ANGELONE_SMARTAPI_HISTORICAL",
+            "data_as_of": target_date.isoformat(),
+            "core_nifty100_valid": core_valid,
+            "core_nifty100_total": len(core_symbols),
+        }
+        engine_summary_tmp = (REPORT_DIR / "stock_engine_summary.json").with_suffix(".json.tmp")
+        engine_summary_tmp.write_text(json.dumps(engine_summary, indent=2), encoding="utf-8")
+        engine_summary_tmp.replace(REPORT_DIR / "stock_engine_summary.json")
+
         summary = {
             **summarize_trade_outcomes(),
             "stocks_in_universe": len(symbols),
@@ -289,6 +317,10 @@ def main() -> int:
             "benchmark_source": benchmark_source,
             "mapped_equities": len(stock_token_map),
             "unmapped_equities": len(unmapped),
+            "core_nifty100_valid": core_valid,
+            "core_nifty100_total": len(core_symbols),
+            "core_nifty100_missing": core_missing,
+            "minimum_coverage_required_pct": EOD_MIN_COVERAGE * 100,
             "historical_api_requests": client.request_count,
             "cache_hits": cache_hits,
             "api_failures": api_failures,
