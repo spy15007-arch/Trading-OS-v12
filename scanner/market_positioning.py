@@ -236,3 +236,190 @@ def build_market_confluence(
         "risk_regime": str(vix_regime).upper(),
         "directional_note": "Research confirmation only; option premium/OI patterns are clues, not proof of writing.",
     }
+
+
+
+def _read_json(path):
+    import json
+    from pathlib import Path
+
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _tick_price_record(tick, now_utc):
+    if not isinstance(tick, Mapping):
+        return None
+    stamp_ms = _number(tick.get("exchange_timestamp"))
+    raw_price = _number(tick.get("last_traded_price"))
+    raw_oi = _number(tick.get("open_interest"))
+    if stamp_ms is None or raw_price is None or raw_price <= 0:
+        return None
+    try:
+        stamp = datetime.fromtimestamp(stamp_ms / 1000.0, tz=timezone.utc)
+    except (ValueError, OSError, OverflowError):
+        return None
+    age = (now_utc - stamp).total_seconds()
+    price = raw_price / 100.0
+    return {
+        "ltp": price,
+        "open_interest": raw_oi,
+        "exchange_timestamp": stamp.isoformat(),
+        "age_seconds": max(0.0, age),
+        "volume": _number(tick.get("volume_trade_for_the_day")),
+        "close": (
+            _number(tick.get("closed_price")) / 100.0
+            if _number(tick.get("closed_price")) is not None else None
+        ),
+    }
+
+
+def build_live_market_positioning(
+    underlying: str,
+    *,
+    shared_dir=None,
+    institutional_file=None,
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Read the single shared feed, OI snapshots and NSE institutional cache."""
+    from pathlib import Path
+    from scanner.live.institutional_flows import institutional_direction
+
+    current_time = now_utc or datetime.now(timezone.utc)
+    if current_time.tzinfo is None or current_time.utcoffset() is None:
+        raise ValueError("now_utc must be timezone-aware.")
+    current_time = current_time.astimezone(timezone.utc)
+    home = Path.home()
+    feed_dir = Path(shared_dir) if shared_dir else home / ".trading_intelligence" / "angelone_shared"
+    data_dir = feed_dir / "options_oi"
+    ticks_payload = _read_json(feed_dir / "latest_ticks.json")
+    ticks = ticks_payload.get("ticks", [])
+    tick_by_label = {
+        str(item.get("symbol", "")).upper(): item
+        for item in ticks if isinstance(item, dict)
+    }
+    canonical = str(underlying).upper().replace(" ", "")
+    spot_label = {"NIFTY": "NIFTY", "BANKNIFTY": "BANKNIFTY", "SENSEX": "SENSEX"}.get(canonical)
+    if spot_label is None:
+        raise ValueError("Select NIFTY, BANKNIFTY or SENSEX.")
+
+    spot = _tick_price_record(tick_by_label.get(spot_label), current_time)
+    if spot and spot["age_seconds"] <= 120 and spot["close"] and spot["close"] > 0 and spot["volume"] is not None and spot["volume"] > 0:
+        day_change = (spot["ltp"] - spot["close"]) / spot["close"] * 100.0
+        price_trend = "BULLISH" if day_change > 0 else ("BEARISH" if day_change < 0 else "NEUTRAL")
+    else:
+        day_change = None
+        price_trend = "INSUFFICIENT DATA"
+
+    vix = _tick_price_record(tick_by_label.get("INDIA VIX"), current_time)
+    vix_regime = (
+        classify_vix_regime(vix["ltp"])
+        if vix and vix["age_seconds"] <= 120 else "INSUFFICIENT DATA"
+    )
+
+    future_label = f"{canonical} FUTURES"
+    future = _tick_price_record(tick_by_label.get(future_label), current_time)
+    history_payload = _read_json(feed_dir / "futures_history.json")
+    history = history_payload.get("contracts", {}).get(future_label, [])
+    futures_result = {"label": "INSUFFICIENT DATA", "price_change_pct": None, "oi_change": None, "oi_change_pct": None}
+    if (future and future["age_seconds"] <= 120 and isinstance(history, list)
+            and len(history) >= 2):
+        previous = history[-2]
+        latest_history = history[-1]
+        if (isinstance(previous, dict) and isinstance(latest_history, dict)
+                and str(previous.get("token")) == str(latest_history.get("token"))):
+            futures_result = classify_futures_build_up(
+                previous,
+                {"ltp": future["ltp"], "open_interest": future["open_interest"]},
+            )
+
+    option_snapshot = None
+    option_age = None
+    if data_dir.exists():
+        candidates = []
+        for path in data_dir.glob(f"*_{canonical}_*.json"):
+            snapshot = _read_json(path)
+            current = snapshot.get("current") if isinstance(snapshot, dict) else None
+            captured = current.get("captured_at_utc") if isinstance(current, dict) else None
+            try:
+                stamp = datetime.fromisoformat(str(captured).replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    continue
+                age = (current_time - stamp.astimezone(timezone.utc)).total_seconds()
+            except (TypeError, ValueError):
+                continue
+            if -5 <= age <= 120:
+                candidates.append((stamp, age, snapshot))
+        if candidates:
+            candidates.sort(key=lambda item: item[0], reverse=True)
+            option_snapshot = candidates[0][2]
+            option_age = candidates[0][1]
+
+    if option_snapshot:
+        current_snapshot = option_snapshot.get("current", {})
+        previous_snapshot = option_snapshot.get("previous") or {}
+        option_metrics = calculate_option_oi_metrics(
+            current_snapshot.get("contracts", []),
+            previous_snapshot.get("contracts", []),
+        )
+        option_context = {
+            "source": option_snapshot.get("engine", "UNKNOWN"),
+            "expiry": option_snapshot.get("expiry"),
+            "captured_at_utc": current_snapshot.get("captured_at_utc"),
+            "age_seconds": round(option_age, 1),
+            **option_metrics,
+        }
+        option_bias = option_metrics["oi_bias"]
+    else:
+        option_context = {"oi_bias": "INSUFFICIENT DATA", "pcr": None}
+        option_bias = "INSUFFICIENT DATA"
+
+    institution_path = (
+        Path(institutional_file) if institutional_file
+        else home / ".trading_intelligence" / "angelone_shared" / "institutional" / "latest.json"
+    )
+    institutions = _read_json(institution_path)
+    cash_date = institutions.get("cash_date")
+    participant = institutions.get("participant_oi") or {}
+    participant_date = participant.get("date")
+    institutional_bias = institutional_direction(institutions)
+    if cash_date:
+        try:
+            cash_age_days = (current_time.date() - datetime.fromisoformat(str(cash_date)).date()).days
+        except ValueError:
+            cash_age_days = 999
+        if cash_age_days < 0 or cash_age_days > 7:
+            institutional_bias = "INSUFFICIENT DATA"
+    else:
+        cash_age_days = None
+        institutional_bias = "INSUFFICIENT DATA"
+
+    confluence = build_market_confluence(
+        price_trend=price_trend,
+        vix_regime=vix_regime,
+        futures_label=futures_result["label"],
+        option_oi_bias=option_bias,
+        institutional_bias=institutional_bias,
+    )
+    return {
+        "underlying": canonical,
+        "generated_at_utc": current_time.isoformat(),
+        "price_trend": price_trend,
+        "price_change_pct": round(day_change, 4) if day_change is not None else None,
+        "price_volume": spot.get("volume") if spot else None,
+        "price_tick_age_seconds": round(spot["age_seconds"], 1) if spot else None,
+        "vix_level": round(vix["ltp"], 2) if vix else None,
+        "vix_regime": vix_regime,
+        "vix_tick_age_seconds": round(vix["age_seconds"], 1) if vix else None,
+        "futures": futures_result,
+        "futures_tick_age_seconds": round(future["age_seconds"], 1) if future else None,
+        "options": option_context,
+        "institutional_bias": institutional_bias,
+        "institutional_cash_date": cash_date,
+        "participant_oi_date": participant_date,
+        "cash_age_days": cash_age_days,
+        "confluence": confluence,
+    }
