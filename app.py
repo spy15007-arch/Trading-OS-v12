@@ -485,7 +485,7 @@ def render_market_positioning_panel() -> None:
              "Reading": snapshot["price_trend"],
              "Detail": (
                  f"Day change {snapshot['price_change_pct']:+.2f}% · "
-                 f"day volume {snapshot['price_volume']:,.0f} · "
+                 f"front-month futures volume {snapshot['price_volume']:,.0f} · "
                  f"tick age {snapshot['price_tick_age_seconds']}s"
                  if snapshot["price_change_pct"] is not None and snapshot["price_volume"] is not None
                  else "Fresh spot tick and day volume are required"
@@ -519,6 +519,45 @@ def render_market_positioning_panel() -> None:
              )},
         ]
         st.dataframe(pd.DataFrame(evidence), width="stretch", hide_index=True)
+
+        if institutional_file.is_file():
+            try:
+                institutional_snapshot = json.loads(
+                    institutional_file.read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError):
+                institutional_snapshot = {}
+            cash_rows = [
+                {
+                    "Institution": name,
+                    "Buy (₹ Cr)": values.get("buy_value_cr"),
+                    "Sell (₹ Cr)": values.get("sell_value_cr"),
+                    "Net (₹ Cr)": values.get("net_value_cr"),
+                    "Report Date": values.get("date"),
+                    "Status": "PROVISIONAL" if values.get("provisional") else "FINAL / UNKNOWN",
+                }
+                for name, values in (institutional_snapshot.get("cash") or {}).items()
+                if name in {"FII/FPI", "DII"}
+            ]
+            if cash_rows:
+                st.markdown("**Latest FII/FPI and DII cash activity**")
+                st.dataframe(pd.DataFrame(cash_rows), width="stretch", hide_index=True)
+
+            participant_data = institutional_snapshot.get("participant_oi") or {}
+            participant_rows = []
+            for name, values in (participant_data.get("participants") or {}).items():
+                changes = (institutional_snapshot.get("participant_oi_changes") or {}).get(name, {})
+                participant_rows.append({
+                    "Participant": name,
+                    "Index Futures Long": values.get("index_futures_long"),
+                    "Index Futures Short": values.get("index_futures_short"),
+                    "Net Futures OI": values.get("index_futures_net"),
+                    "Net OI Change vs Previous Report": changes.get("index_futures_net_change"),
+                    "Report Date": participant_data.get("date"),
+                })
+            if participant_rows:
+                st.markdown("**Participant-wise index-futures positioning**")
+                st.dataframe(pd.DataFrame(participant_rows), width="stretch", hide_index=True)
 
         history_path = institutional_dir / "cash_history.csv"
         if history_path.is_file():
