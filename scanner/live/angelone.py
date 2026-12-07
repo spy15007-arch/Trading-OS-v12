@@ -209,6 +209,187 @@ def load_universe_token_map(
     return token_map, missing
 
 
+
+
+def build_index_spot_token_map(
+    instruments: list[dict[str, Any]],
+) -> dict[int, dict[str, str]]:
+    """Resolve the four shared index/volatility spot tokens from the official master."""
+    specs = {
+        "NIFTY": ({"NSE"}, 1, {"NIFTY", "NIFTY50"}),
+        "BANKNIFTY": ({"NSE"}, 1, {"BANKNIFTY", "NIFTYBANK"}),
+        "SENSEX": ({"BSE"}, 3, {"SENSEX", "BSESENSEX"}),
+        "INDIA VIX": ({"NSE"}, 1, {"INDIAVIX"}),
+    }
+
+    def normalize(value: Any) -> str:
+        return "".join(character for character in str(value or "").upper() if character.isalnum())
+
+    result: dict[int, dict[str, str]] = {1: {}, 3: {}}
+    for label, (exchanges, exchange_type, aliases) in specs.items():
+        candidates = []
+        for row in instruments:
+            exchange = str(row.get("exchange") or row.get("exch_seg") or "").upper().strip()
+            if exchange not in exchanges:
+                continue
+            instrument_type = str(row.get("instrumenttype") or row.get("instrument_type") or "").upper().strip()
+            if instrument_type not in {"", "INDEX", "AMXIDX"}:
+                continue
+            names = {normalize(row.get("name")), normalize(row.get("symbol"))}
+            if not names.intersection(aliases):
+                continue
+            token = str(row.get("symboltoken") or row.get("token") or "").strip()
+            if not token.isdigit():
+                continue
+            symbol = normalize(row.get("symbol"))
+            type_rank = 0 if instrument_type == "AMXIDX" else 1
+            symbol_rank = 0 if symbol in aliases else 1
+            candidates.append((type_rank, symbol_rank, token))
+        if not candidates:
+            raise RuntimeError(
+                f"Could not resolve the {label} spot token from Angel One's instrument master."
+            )
+        candidates.sort()
+        best_rank = candidates[0][:2]
+        best = {token for type_rank, symbol_rank, token in candidates
+                if (type_rank, symbol_rank) == best_rank}
+        if len(best) != 1:
+            raise RuntimeError(
+                f"Angel One instrument master has ambiguous {label} spot tokens."
+            )
+        result[exchange_type][best.pop()] = label
+    return {exchange: values for exchange, values in result.items() if values}
+
+
+def build_shared_subscription_map(
+    stock_token_map: dict[str, str],
+    instruments: list[dict[str, Any]],
+) -> tuple[dict[int, dict[str, str]], dict[str, str]]:
+    """Combine equity and index tokens for one Snap Quote WebSocket subscription."""
+    shared = {1: {}, 3: {}}
+    for symbol, token in stock_token_map.items():
+        clean_token = str(token).strip()
+        if not clean_token.isdigit():
+            raise ValueError(f"Invalid NSE equity token for {symbol}.")
+        shared[1][clean_token] = str(symbol)
+    index_by_exchange = build_index_spot_token_map(instruments)
+    for exchange_type, values in index_by_exchange.items():
+        for token, label in values.items():
+            existing = shared.setdefault(exchange_type, {}).get(token)
+            if existing and existing != label:
+                raise RuntimeError(
+                    f"Angel One token {token} maps to both {existing} and {label}."
+                )
+            shared[exchange_type][token] = label
+
+    total = sum(len(tokens) for tokens in shared.values())
+    if total > MAX_WEBSOCKET_SUBSCRIPTIONS:
+        raise RuntimeError(
+            f"Combined equity/index subscription requires {total} tokens, exceeding "
+            f"Angel One's {MAX_WEBSOCKET_SUBSCRIPTIONS}-token WebSocket limit."
+        )
+    return {exchange: tokens for exchange, tokens in shared.items() if tokens}, {
+        token: label for tokens in shared.values() for token, label in tokens.items()
+    }
+
+
+def load_shared_subscription_map(
+) -> tuple[dict[int, dict[str, str]], dict[str, str], list[str], dict[str, str]]:
+    """Load the Nifty Total Market and four spot instruments for the single shared feed."""
+    stock_token_map, missing = load_universe_token_map()
+    instruments = load_instrument_master()
+    exchange_map, token_labels = build_shared_subscription_map(stock_token_map, instruments)
+    index_by_exchange = build_index_spot_token_map(instruments)
+    index_tokens = {
+        label: token
+        for values in index_by_exchange.values()
+        for token, label in values.items()
+    }
+    return exchange_map, stock_token_map, missing, index_tokens
+
+
+def run_shared_market_stream(
+    exchange_token_map: dict[int, dict[str, str]],
+    on_tick: Callable[[dict[str, Any]], None],
+    on_status: Callable[[str], None] | None = None,
+) -> None:
+    """Run the one shared read-only Snap Quote WebSocket for equities and index spots."""
+    if not exchange_token_map:
+        raise ValueError("No shared Angel One instrument tokens were supplied.")
+    total = sum(len(values) for values in exchange_token_map.values())
+    if total > MAX_WEBSOCKET_SUBSCRIPTIONS:
+        raise ValueError("Combined Angel One WebSocket subscription quota exceeded.")
+
+    try:
+        from SmartApi.smartWebSocketV2 import SmartWebSocketV2
+    except ImportError as exc:
+        raise RuntimeError("smartapi-python is not installed in this environment.") from exc
+
+    credentials = AngelOneCredentials.from_environment()
+    _, auth_token, feed_token = login_read_only(credentials)
+    token_labels = {
+        (int(exchange_type), str(token)): str(label)
+        for exchange_type, values in exchange_token_map.items()
+        for token, label in values.items()
+    }
+    token_list = [
+        {"exchangeType": int(exchange_type), "tokens": list(values)}
+        for exchange_type, values in exchange_token_map.items()
+        if values
+    ]
+    socket = SmartWebSocketV2(
+        auth_token,
+        credentials.api_key,
+        credentials.client_code,
+        feed_token,
+        max_retry_attempt=5,
+        retry_strategy=1,
+        retry_delay=5,
+        retry_multiplier=2,
+        retry_duration=5,
+    )
+
+    def opened(wsapp):
+        socket.subscribe("TRADINGOSALL", socket.SNAP_QUOTE, token_list)
+        if on_status:
+            on_status("CONNECTED")
+
+    def received(wsapp, message):
+        if not isinstance(message, dict):
+            return
+        token = str(message.get("token", "")).strip()
+        try:
+            exchange_type = int(message.get("exchange_type", message.get("exchangeType")))
+        except (TypeError, ValueError):
+            exchange_type = next(
+                (exchange for exchange, values in exchange_token_map.items() if token in values),
+                0,
+            )
+        label = token_labels.get((exchange_type, token))
+        if not label:
+            return
+        tick = dict(message)
+        tick["token"] = token
+        tick["exchange_type"] = exchange_type
+        tick["symbol"] = label
+        on_tick(tick)
+
+    def errored(*args):
+        if on_status:
+            on_status("DISCONNECTED")
+
+    def closed(*args):
+        if on_status:
+            on_status("DISCONNECTED")
+
+    socket.on_open = opened
+    socket.on_data = received
+    socket.on_error = errored
+    socket.on_close = closed
+    if on_status:
+        on_status("AUTHENTICATED")
+    socket.connect()
+
 def login_read_only(credentials: AngelOneCredentials | None = None):
     """Create an authenticated SmartAPI session without exposing credentials or tokens."""
     selected = credentials or AngelOneCredentials.from_environment()
