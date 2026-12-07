@@ -156,18 +156,44 @@ class CandleBuilder:
         temporary.replace(destination)
         return destination
 
-    def status(self) -> dict:
+    def status(
+        self,
+        *,
+        as_of: datetime | None = None,
+        stale_after_seconds: int = 120,
+    ) -> dict:
+        """Return tick freshness, not merely whether any tick was ever seen."""
+        current = as_of or datetime.now(IST)
+        if current.tzinfo is None or current.utcoffset() is None:
+            raise ValueError("as_of must be timezone-aware.")
+        if stale_after_seconds <= 0:
+            raise ValueError("stale_after_seconds must be positive.")
+
         with self._lock:
             seen = len(self._last_tick_time)
             latest = max(self._last_tick_time.values()) if self._last_tick_time else None
-            return {
-                "provider": "ANGELONE_SMARTAPI",
-                "feed_type": "WEBSOCKET_SNAP_QUOTE",
-                "interval_minutes": self.interval_minutes,
-                "expected_instruments": len(self.token_to_symbol),
-                "instruments_with_ticks": seen,
-                "tick_count": self._tick_count,
-                "last_tick_ist": latest.isoformat() if latest else None,
-                "session_date": self._session_date.isoformat() if self._session_date else None,
-                "status": "RECEIVING" if seen else "WAITING_FOR_TICKS",
-            }
+            tick_count = self._tick_count
+            session_date = self._session_date
+
+        age = (current.astimezone(IST) - latest).total_seconds() if latest else None
+        if latest is None:
+            health = "WAITING_FOR_TICKS"
+        elif age < -5:
+            health = "TIMESTAMP_INVALID"
+        elif age > stale_after_seconds:
+            health = "STALE"
+        else:
+            health = "RECEIVING"
+
+        return {
+            "provider": "ANGELONE_SMARTAPI",
+            "feed_type": "WEBSOCKET_SNAP_QUOTE",
+            "interval_minutes": self.interval_minutes,
+            "expected_instruments": len(self.token_to_symbol),
+            "instruments_with_ticks": seen,
+            "tick_count": tick_count,
+            "last_tick_ist": latest.isoformat() if latest else None,
+            "last_tick_age_seconds": round(age, 1) if age is not None else None,
+            "session_date": session_date.isoformat() if session_date else None,
+            "status": health,
+        }
