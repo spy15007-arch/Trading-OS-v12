@@ -251,11 +251,6 @@ def fetch_institutional_data(
     }
     result["institutional_bias"] = institutional_direction(result)
 
-    latest_path = output_dir / "latest.json"
-    temporary = latest_path.with_name(f"{latest_path.name}.{__import__('os').getpid()}.tmp")
-    temporary.write_text(json.dumps(result, indent=2), encoding="utf-8")
-    temporary.replace(latest_path)
-
     history_path = output_dir / "cash_history.csv"
     new_rows = [
         {"date": value["date"], "category": key, "net_value_cr": value["net_value_cr"],
@@ -274,6 +269,64 @@ def fetch_institutional_data(
     if not history.empty:
         history = history.drop_duplicates(["date", "category"], keep="last").sort_values("date").tail(120)
         history.to_csv(history_path, index=False)
-    result["cache_file"] = str(latest_path)
+
+    participant_history_path = output_dir / "participant_oi_history.csv"
+    participant_changes = {}
+    if participant_data:
+        participant_rows = [
+            {
+                "date": participant_data["date"],
+                "participant": name,
+                **values,
+            }
+            for name, values in participant_data.get("participants", {}).items()
+        ]
+        if participant_history_path.exists():
+            try:
+                old_participant = pd.read_csv(participant_history_path)
+            except (OSError, pd.errors.ParserError, UnicodeDecodeError):
+                old_participant = pd.DataFrame()
+        else:
+            old_participant = pd.DataFrame()
+        participant_history = pd.concat(
+            [old_participant, pd.DataFrame(participant_rows)], ignore_index=True
+        )
+        if not participant_history.empty:
+            participant_history["date"] = pd.to_datetime(
+                participant_history["date"], errors="coerce"
+            ).dt.date.astype(str)
+            participant_history = participant_history.drop_duplicates(
+                ["date", "participant"], keep="last"
+            ).sort_values(["date", "participant"]).tail(1000)
+            for name in participant_data.get("participants", {}):
+                rows = participant_history[
+                    participant_history["participant"].astype(str).str.upper() == name.upper()
+                ].sort_values("date")
+                previous_rows = rows[rows["date"] < participant_data["date"]]
+                current_row = rows[rows["date"] == participant_data["date"]]
+                if not current_row.empty:
+                    current_net = _number(current_row.iloc[-1].get("index_futures_net"))
+                    prior_net = (
+                        _number(previous_rows.iloc[-1].get("index_futures_net"))
+                        if not previous_rows.empty else None
+                    )
+                    participant_changes[name] = {
+                        "index_futures_net_change": (
+                            current_net - prior_net
+                            if current_net is not None and prior_net is not None else None
+                        ),
+                    }
+            participant_history.to_csv(participant_history_path, index=False)
+
+    result["participant_oi_changes"] = participant_changes
     result["cash_history_file"] = str(history_path)
+    result["participant_oi_history_file"] = str(participant_history_path)
+    latest_path = output_dir / "latest.json"
+    temporary = latest_path.with_name(
+        f"{latest_path.name}.{__import__('os').getpid()}.tmp"
+    )
+    temporary.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    temporary.replace(latest_path)
+
+    result["cache_file"] = str(latest_path)
     return result
