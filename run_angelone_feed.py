@@ -222,7 +222,7 @@ def main() -> int:
                 if latest_exchange_tick is not None else None
             )
             if connection == "CONNECTED":
-                if latest_tick_age is None:
+                if last_tick_age is None:
                     overall_health = "WAITING_FOR_TICKS"
                 elif last_tick_age > 120:
                     overall_health = "STALE"
@@ -298,10 +298,19 @@ def main() -> int:
             "error": state["error"],
             "reconnect_attempts": state["reconnect_attempts"],
             "updated_at_ist": datetime.now(IST).isoformat(),
+            "last_tick_ist": last_shared_tick_ist.isoformat() if last_shared_tick_ist else None,
+            "tick_count": shared_tick_count,
+            "instruments_with_ticks": len(latest_ticks),
+            "expected_instruments": total_subscriptions,
+            "subscribed_instruments": total_subscriptions,
+            "mapped_instruments": len(stock_token_map),
+            "index_tokens": index_tokens,
+            "shared_feed": True,
+            "shared_feed_dir": str(SHARED_DIR),
             "unmapped_symbols": missing,
             "unmapped_count": len(missing),
             "universe_size": universe_size,
-            "mapped_instruments": len(token_map),
+            "mapped_instruments": len(stock_token_map),
             "candle_file": str(candle_file),
             "intraday_scans": sorted(completed_scans),
         })
