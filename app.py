@@ -666,13 +666,36 @@ if TRACKER_FILE.exists():
 
             display_cols = [
                 "signal_date", "symbol", "setup", "score", "entry", "stop_loss",
+                "target_1", "target_2", "target_3", "target_4",
                 "last_close", "sessions_tracked", "t1_hit_date", "t2_hit_date",
                 "t3_hit_date", "t4_hit_date", "stop_hit_date", "first_event",
                 "first_event_date", "status",
             ]
             available_cols = [col for col in display_cols if col in outcomes.columns]
+            display_labels = {
+                "signal_date": "Signal Date",
+                "symbol": "Symbol",
+                "setup": "Setup",
+                "score": "Score",
+                "entry": "Entry Price",
+                "stop_loss": "Stop Loss",
+                "target_1": "T1 Price",
+                "target_2": "T2 Price",
+                "target_3": "T3 Price",
+                "target_4": "T4 Price",
+                "last_close": "Last Close",
+                "sessions_tracked": "Sessions",
+                "t1_hit_date": "T1 Hit Date",
+                "t2_hit_date": "T2 Hit Date",
+                "t3_hit_date": "T3 Hit Date",
+                "t4_hit_date": "T4 Hit Date",
+                "stop_hit_date": "Stop Hit Date",
+                "first_event": "First Event",
+                "first_event_date": "First Event Date",
+                "status": "Status",
+            }
             st.dataframe(
-                outcomes[available_cols],
+                outcomes[available_cols].rename(columns=display_labels),
                 use_container_width=True,
                 hide_index=True,
             )
