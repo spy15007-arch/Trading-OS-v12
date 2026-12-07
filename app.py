@@ -331,15 +331,24 @@ def render_after_hours_radar_panel() -> None:
                 st.error(f"After-hours radar failed: {eod_status.get('error', 'See the runner console for details.')}")
             elif state == "INCOMPLETE":
                 st.warning(
-                    f"Historical coverage is incomplete ({eod_status.get('coverage_pct', 0)}%). "
-                    "The qualified shortlist is suppressed."
+                    "No shortlist was published because no usable stock histories "
+                    "were available or the benchmark could not be validated."
                 )
-            elif state == "COMPLETE":
-                st.success(
-                    f"Completed using Angel One daily history through "
-                    f"{eod_status.get('data_as_of', 'the last available session')}. "
-                    f"Qualified stocks: {int(eod_status.get('qualified_count', 0) or 0)}."
-                )
+            elif state in {"COMPLETE", "PARTIAL"}:
+                if state == "PARTIAL":
+                    st.warning(
+                        f"PARTIAL COVERAGE ({eod_status.get('coverage_pct', 0)}%). "
+                        f"Published {int(eod_status.get('qualified_count', 0) or 0)} "
+                        f"qualified stocks from {valid} valid histories. "
+                        f"{int(eod_status.get('missing_data_count', eod_status.get('unavailable', 0)) or 0)} "
+                        "unavailable stocks were excluded; this is not a complete-universe scan."
+                    )
+                else:
+                    st.success(
+                        f"Completed using Angel One daily history through "
+                        f"{eod_status.get('data_as_of', 'the last available session')}. "
+                        f"Qualified stocks: {int(eod_status.get('qualified_count', 0) or 0)}."
+                    )
                 result_path = REPORT_DIR / "swing_scan.csv"
                 if result_path.is_file():
                     try:
@@ -622,8 +631,13 @@ with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=Tru
             f"Generated {engine_summary.get('generated_at_ist', 'time unavailable')} · "
             f"Coverage {coverage:.1f}% · Benchmark {engine_summary.get('benchmark_status', 'UNKNOWN')}"
         )
-        if status != "COMPLETE":
-            st.warning("The stock scan is incomplete. No qualified shortlist should be acted upon.")
+        if status == "PARTIAL":
+            st.warning(
+                "PARTIAL COVERAGE: event alerts use only valid histories. "
+                "Unavailable stocks were excluded; this is not a complete-universe scan."
+            )
+        elif status != "COMPLETE":
+            st.warning("The stock scan is incomplete. Treat event coverage as unavailable.")
         if engine_alerts_path.exists():
             try:
                 anomaly_frame = pd.read_csv(engine_alerts_path)
@@ -738,6 +752,13 @@ except Exception as exc:
 market = str(summary.get("market_sentiment", "UNKNOWN")).replace("_", " ").upper()
 status = str(summary.get("status", "UNKNOWN")).upper()
 generated_at = summary.get("generated_at")
+if status == "PARTIAL":
+    st.warning(
+        f"PARTIAL COVERAGE: {summary.get('coverage', 'some stock histories unavailable')}. "
+        "The shortlist below is ranked only from valid histories; excluded stocks are listed in data-coverage diagnostics."
+    )
+elif status == "INCOMPLETE":
+    st.warning("The latest scan is incomplete. Do not interpret an empty shortlist as a market signal.")
 if generated_at:
     try:
         stamp = pd.to_datetime(generated_at, utc=True).tz_convert("Asia/Kolkata")
