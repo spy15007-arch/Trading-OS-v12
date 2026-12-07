@@ -92,7 +92,7 @@ def calculate_option_oi_metrics(
         quote_age = _number(item.get("quote_age_seconds"))
         if side not in {"CE", "PE"} or not token or strike is None or oi is None or oi < 0:
             continue
-        if quote_age is not None and quote_age > 60:
+        if quote_age is None or quote_age > 60:
             continue
         valid_count += 1
         if side == "CE":
