@@ -11,17 +11,28 @@ import json
 import time
 from datetime import datetime
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from zoneinfo import ZoneInfo
 
-from scanner.live.angelone import load_universe_token_map, run_nse_cash_stream
+from scanner.live.angelone import load_shared_subscription_map, run_shared_market_stream
 from scanner.live.candles import CandleBuilder
 from scanner.live.scheduler import run_intraday_scan
 
 IST = ZoneInfo("Asia/Kolkata")
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "reports" / "angelone_live"
-PERSIST_SECONDS = 5
+PERSIST_SECONDS = 1
+SAVE_CANDLES_SECONDS = 5
+SHARED_DIR = Path.home() / ".trading_intelligence" / "angelone_shared"
+SHARED_STATUS_FILE = SHARED_DIR / "feed_status.json"
+SHARED_TICKS_FILE = SHARED_DIR / "latest_ticks.json"
+
+
+def write_json_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    temporary.replace(path)
 SCAN_SLOTS = {
     "10:00": "INTRADAY_1000",
     "10:30": "INTRADAY_1030",
@@ -30,13 +41,31 @@ SCAN_SLOTS = {
 
 def main() -> int:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    SHARED_DIR.mkdir(parents=True, exist_ok=True)
     session_date = datetime.now(IST).date()
     candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
     status_file = OUTPUT_DIR / "feed_status.json"
 
-    token_map, missing = load_universe_token_map()
-    universe_size = len(token_map) + len(missing)
-    builder = CandleBuilder({token: symbol for symbol, token in token_map.items()})
+    exchange_token_map, stock_token_map, missing, index_tokens = load_shared_subscription_map()
+    stock_token_to_symbol = {token: symbol for symbol, token in stock_token_map.items()}
+    token_to_symbol = {
+        (exchange_type, token): symbol
+        for exchange_type, values in exchange_token_map.items()
+        for token, symbol in values.items()
+    }
+    token_exchange_by_id = {
+        token: exchange_type
+        for exchange_type, values in exchange_token_map.items()
+        for token in values
+    }
+    total_subscriptions = sum(len(values) for values in exchange_token_map.values())
+    universe_size = len(stock_token_map) + len(missing)
+    builder = CandleBuilder(stock_token_to_symbol)
+    latest_ticks: dict[str, dict] = {}
+    tick_lock = Lock()
+    shared_tick_count = 0
+    last_shared_tick_ist = None
+    last_candle_save = 0.0
     stop_event = Event()
     state = {
         "connection": "STARTING",
@@ -51,14 +80,53 @@ def main() -> int:
             state["error"] = None
         print(f"Angel One feed status: {value}", flush=True)
 
+    def receive_tick(message: dict) -> None:
+        nonlocal shared_tick_count, last_shared_tick_ist
+        token = str(message.get("token", "")).strip()
+        try:
+            exchange_type = int(message.get("exchange_type", token_exchange_by_id.get(token, 0)))
+        except (TypeError, ValueError):
+            exchange_type = token_exchange_by_id.get(token, 0)
+        symbol = token_to_symbol.get((exchange_type, token))
+        if not symbol:
+            return
+        tick = dict(message)
+        tick["token"] = token
+        tick["exchange_type"] = exchange_type
+        tick["symbol"] = symbol
+        tick["received_at"] = datetime.now(IST).isoformat()
+        if token in stock_token_to_symbol:
+            builder.process_tick(tick)
+        stamp_ms = tick.get("exchange_timestamp")
+        try:
+            stamp = datetime.fromtimestamp(int(stamp_ms) / 1000.0, tz=IST)
+        except (TypeError, ValueError, OSError, OverflowError):
+            stamp = None
+        key = f"{exchange_type}:{token}"
+        with tick_lock:
+            latest_ticks[key] = tick
+            shared_tick_count += 1
+            if stamp is not None and (last_shared_tick_ist is None or stamp > last_shared_tick_ist):
+                last_shared_tick_ist = stamp
+
+    def persist_shared_ticks(now: datetime) -> None:
+        with tick_lock:
+            snapshot = {
+                "schema_version": 1,
+                "updated_at_ist": now.isoformat(),
+                "sequence": shared_tick_count,
+                "ticks": list(latest_ticks.values()),
+            }
+        write_json_atomic(SHARED_TICKS_FILE, snapshot)
+
     def stream_worker() -> None:
-        """Keep the read-only WebSocket alive across SDK retry exhaustion."""
+        """Keep the single shared read-only WebSocket alive across SDK retry exhaustion."""
         retry_delay = 5
         while not stop_event.is_set():
             attempt_started = time.monotonic()
             try:
                 set_status("CONNECTING" if state["reconnect_attempts"] == 0 else "RECONNECTING")
-                run_nse_cash_stream(token_map, builder.process_tick, set_status)
+                run_shared_market_stream(exchange_token_map, receive_tick, set_status)
                 if stop_event.is_set():
                     break
                 state["error"] = (
@@ -96,14 +164,17 @@ def main() -> int:
     worker.start()
 
     print(
-        f"Angel One live feed started: {len(token_map)} mapped NSE EQ instruments "
-        f"out of {universe_size} Nifty Total Market symbols; "
-        f"unmapped symbols: {len(missing)}.",
+        f"SHARED Angel One feed started: {len(stock_token_map)} mapped NSE EQ instruments "
+        f"out of {universe_size} Nifty Total Market symbols, plus "
+        f"{len(index_tokens)} index/VIX spot instruments; "
+        f"{total_subscriptions} total tokens on ONE WebSocket; "
+        f"unmapped equities: {len(missing)}.",
         flush=True,
     )
     print(
         "Scheduled live scans: 10:00 AM and 10:30 AM IST. "
-        "Read-only automatic reconnect is enabled across market sessions. No order APIs are called. "
+        "All three dashboards consume this shared read-only feed. Automatic reconnect is enabled. "
+        "No order APIs are called. "
         "Press Ctrl+C to stop.",
         flush=True,
     )
@@ -122,9 +193,17 @@ def main() -> int:
                     flush=True,
                 )
 
-            builder.save_csv(candle_file)
+            monotonic_now = time.monotonic()
+            if monotonic_now - last_candle_save >= SAVE_CANDLES_SECONDS:
+                builder.save_csv(candle_file)
+                last_candle_save = monotonic_now
+            persist_shared_ticks(now)
             health = builder.status(as_of=now)
             connection = state["connection"]
+            with tick_lock:
+                shared_count = shared_tick_count
+                latest_count = len(latest_ticks)
+                latest_exchange_tick = last_shared_tick_ist
             if connection == "CONNECTED":
                 # A socket connection without recent exchange ticks is not healthy.
                 if health["status"] == "WAITING_FOR_TICKS":
@@ -138,22 +217,49 @@ def main() -> int:
             elif connection in {"STARTING", "CONNECTING", "AUTHENTICATED"}:
                 health["status"] = "CONNECTING"
 
+            last_tick_age = (
+                (now - latest_exchange_tick).total_seconds()
+                if latest_exchange_tick is not None else None
+            )
+            if connection == "CONNECTED":
+                if latest_tick_age is None:
+                    overall_health = "WAITING_FOR_TICKS"
+                elif last_tick_age > 120:
+                    overall_health = "STALE"
+                else:
+                    overall_health = "RECEIVING"
+            elif connection in {"STARTING", "CONNECTING", "AUTHENTICATED"}:
+                overall_health = "CONNECTING"
+            else:
+                overall_health = connection
+
             status = {
                 **health,
+                "status": overall_health,
+                "equity_status": health["status"],
                 "connection": connection,
                 "error": state["error"],
                 "reconnect_attempts": state["reconnect_attempts"],
                 "updated_at_ist": now.isoformat(),
+                "last_tick_ist": latest_exchange_tick.isoformat() if latest_exchange_tick else None,
+                "tick_count": shared_count,
+                "instruments_with_ticks": latest_count,
+                "expected_instruments": total_subscriptions,
+                "subscribed_instruments": total_subscriptions,
+                "mapped_equity_instruments": len(stock_token_map),
                 "unmapped_symbols": missing,
                 "unmapped_count": len(missing),
                 "universe_size": universe_size,
-                "mapped_instruments": len(token_map),
+                "mapped_instruments": len(stock_token_map),
+                "index_tokens": index_tokens,
+                "feed_scope": "NIFTY_TOTAL_MARKET_PLUS_NIFTY_BANKNIFTY_SENSEX_INDIA_VIX",
+                "shared_feed": True,
+                "shared_feed_dir": str(SHARED_DIR),
                 "candle_file": str(candle_file),
                 "intraday_scans": sorted(completed_scans),
             }
-            temporary = status_file.with_suffix(".json.tmp")
-            temporary.write_text(json.dumps(status, indent=2), encoding="utf-8")
-            temporary.replace(status_file)
+            write_json_atomic(status_file, status)
+            write_json_atomic(SHARED_STATUS_FILE, status)
 
             if now.weekday() < 5:
                 for slot, mode in SCAN_SLOTS.items():
@@ -199,7 +305,8 @@ def main() -> int:
             "candle_file": str(candle_file),
             "intraday_scans": sorted(completed_scans),
         })
-        status_file.write_text(json.dumps(final_status, indent=2), encoding="utf-8")
+        write_json_atomic(status_file, final_status)
+        write_json_atomic(SHARED_STATUS_FILE, final_status)
 
     return 0 if state["error"] is None else 1
 
