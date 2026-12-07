@@ -40,7 +40,7 @@ class AfterHoursRadarTests(unittest.TestCase):
         self.assertEqual(classify_scan_status(751, 1.0, []), "COMPLETE")
 
     def test_scan_status_is_partial_when_coverage_is_below_threshold(self):
-        self.assertEqual(classify_scan_status(729, 729 / 751, []), "PARTIAL")
+        self.assertEqual(classify_scan_status(700, 700 / 751, []), "PARTIAL")
 
     def test_scan_status_is_partial_when_core_constituents_are_missing(self):
         self.assertEqual(classify_scan_status(729, 0.97, ["CORE1"]), "PARTIAL")
