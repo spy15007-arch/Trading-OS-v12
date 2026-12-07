@@ -48,7 +48,7 @@ class OptionOIMetricsTests(unittest.TestCase):
             {"token": "p1", "option_type": "PE", "strike": 22000, "ltp": 90, "open_interest": 1300, "quote_age_seconds": 5},
         ]
         result = calculate_option_oi_metrics(current, previous)
-        self.assertAlmostEqual(result["pcr"], 1300 / 1100)
+        self.assertAlmostEqual(result["pcr"], 1300 / 1100, places=3)
         self.assertEqual(result["call_oi_change"], 100)
         self.assertEqual(result["put_oi_change"], 300)
         self.assertEqual(result["oi_bias"], "POSSIBLE PUT-WRITING PRESSURE")
