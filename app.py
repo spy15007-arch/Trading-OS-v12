@@ -3,8 +3,9 @@ import json
 import signal
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, time as clock_time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
@@ -68,12 +69,20 @@ _equity_feed_owned_running = (
     _equity_feed_process is not None and _equity_feed_process.poll() is None
 )
 _equity_feed_running = _equity_feed_heartbeat or _equity_feed_owned_running
+_equity_now_ist = datetime.now(ZoneInfo("Asia/Kolkata"))
+_equity_feed_window_closed = _equity_now_ist.time() >= clock_time(15, 40)
+
+if _equity_feed_window_closed:
+    st.sidebar.warning(
+        "NSE live-feed session window ended at 3:40 PM IST. "
+        "Start the feed before the next market session; a late start exits without subscribing."
+    )
 
 if st.sidebar.button(
     "CONNECT ANGEL ONE · READ ONLY",
     type="primary",
     width="stretch",
-    disabled=_equity_feed_running,
+    disabled=_equity_feed_running or _equity_feed_window_closed,
 ):
     try:
         if not LIVE_RUNNER.exists():
@@ -169,17 +178,6 @@ with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
         )
         if connection != "CONNECTED":
             st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
-            st.caption(
-                "The Equity Scanner feed does not have an in-page Connect button. "
-                "It is operated as a separate read-only PowerShell process. "
-                "Check whether it is already running before starting another copy."
-            )
-            st.code(
-                "Get-CimInstance Win32_Process | "
-                "Where-Object { $_.CommandLine -match 'run_angelone_feed\\.py' } | "
-                "Select-Object ProcessId, CommandLine",
-                language="powershell",
-            )
         if provider_status != "RECEIVING":
             st.warning(f"Live feed health is {provider_status}. Stale or missing ticks are not valid scan inputs.")
         if live_status.get("error"):
