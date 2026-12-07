@@ -120,6 +120,13 @@ li[role="option"][data-highlighted="true"], div[role="option"][data-highlighted=
         .engine-card .kicker { color:#67c9ff; font-size:.7rem; font-weight:800; letter-spacing:.1em; }
         .engine-card .name { color:#eef5ff; font-size:1.1rem; font-weight:850; margin:.55rem 0; }
         .engine-card .detail { color:#a8bed5; font-size:.82rem; line-height:1.45; }
+        .workspace-open-link {
+            display:inline-block; margin-top:.7rem; padding:9px 13px;
+            border:1px solid #1687ff; border-radius:8px; background:#075bd8;
+            color:#ffffff !important; font-size:.78rem; font-weight:800;
+            text-decoration:none !important;
+        }
+        .workspace-open-link:hover { background:#1475eb; color:#ffffff !important; }
         </style>
         """,
         unsafe_allow_html=True,
@@ -153,8 +160,8 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    # Use native Streamlit card containers and link buttons so that
-    # workspace names and actions remain visible with the configured dark theme.
+    # Native Streamlit containers keep the card titles and descriptions visible.
+    # A simple target=_self anchor preserves the one-browser-tab navigation.
     cols = st.columns(3)
     for col, workspace in zip(cols, WORKSPACES):
         ready = app_is_ready(workspace["port"])
@@ -162,15 +169,14 @@ def main() -> None:
             with st.container(border=True):
                 st.markdown(f"### {workspace['name']}")
                 if ready:
-                    st.success("READY · OPEN WORKSPACE")
+                    st.markdown("**STATUS:** :green[READY]")
                 else:
-                    st.warning("STARTING / OFFLINE")
+                    st.markdown("**STATUS:** :orange[STARTING / OFFLINE]")
                 st.write(workspace["detail"])
-                st.link_button(
-                    "OPEN WORKSPACE",
-                    workspace["url"],
-                    type="primary",
-                    use_container_width=True,
+                st.markdown(
+                    f"<a class='workspace-open-link' href='{workspace['url']}' target='_self'>"
+                    "OPEN WORKSPACE &rarr;</a>",
+                    unsafe_allow_html=True,
                 )
 
     st.divider()
