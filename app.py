@@ -98,9 +98,12 @@ if st.sidebar.button(
         st.sidebar.error(f"Could not start Angel One feed: {type(exc).__name__}: {exc}")
 
 if _equity_feed_running:
-    _conn = str(_equity_feed_status.get("connection", "RUNNING")).upper()
-    _health = str(_equity_feed_status.get("status", "UNKNOWN")).upper()
-    st.sidebar.success(f"FEED RUNNER ACTIVE · {_conn} / {_health}")
+    if _equity_feed_heartbeat:
+        _conn = str(_equity_feed_status.get("connection", "UNKNOWN")).upper()
+        _health = str(_equity_feed_status.get("status", "UNKNOWN")).upper()
+        st.sidebar.success(f"FEED RUNNER ACTIVE · {_conn} / {_health}")
+    else:
+        st.sidebar.info("FEED PROCESS STARTED · WAITING FOR FIRST STATUS UPDATE")
     if _equity_feed_owned_running:
         if st.sidebar.button("DISCONNECT FEED", width="stretch"):
             try:
