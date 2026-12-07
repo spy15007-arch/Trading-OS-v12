@@ -1,5 +1,8 @@
 """Streamlit dashboard for the latest Trading OS v12 scan."""
 import json
+import signal
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -11,6 +14,38 @@ REPORT_DIR = Path("reports")
 REPORT_FILE = REPORT_DIR / "swing_scan.csv"
 SUMMARY_FILE = REPORT_DIR / "scan_summary.json"
 MAX_RESULTS = 30
+APP_DIR = Path(__file__).resolve().parent
+LIVE_DIR = APP_DIR / "reports" / "angelone_live"
+LIVE_STATUS_FILE = LIVE_DIR / "feed_status.json"
+LIVE_RUNNER = APP_DIR / "run_angelone_feed.py"
+
+
+def read_equity_feed_status() -> dict:
+    try:
+        return json.loads(LIVE_STATUS_FILE.read_text(encoding="utf-8")) if LIVE_STATUS_FILE.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def feed_heartbeat_is_active(status: dict, max_age_seconds: int = 25) -> bool:
+    """Only treat a feed as running when its heartbeat is current."""
+    if not isinstance(status, dict):
+        return False
+    connection = str(status.get("connection", "")).upper()
+    if connection == "STOPPED":
+        return False
+    stamp_text = status.get("updated_at_ist")
+    if not stamp_text:
+        return False
+    try:
+        stamp = datetime.fromisoformat(str(stamp_text))
+        if stamp.tzinfo is None:
+            return False
+        age = (datetime.now(stamp.tzinfo) - stamp).total_seconds()
+        return -5 <= age <= max_age_seconds
+    except (TypeError, ValueError, OverflowError):
+        return False
+
 
 st.set_page_config(page_title="Trading OS v12", page_icon="📊", layout="wide")
 
@@ -23,6 +58,66 @@ st.sidebar.markdown("**Mode:** PAPER")
 st.sidebar.markdown("**Market data:** READ ONLY")
 st.sidebar.markdown("**Broker order placement:** DISABLED")
 st.sidebar.caption("Signal research and paper tracking only. Manual execution remains separate.")
+st.sidebar.divider()
+st.sidebar.markdown("### ANGEL ONE EQUITY FEED · READ ONLY")
+
+_equity_feed_status = read_equity_feed_status()
+_equity_feed_heartbeat = feed_heartbeat_is_active(_equity_feed_status)
+_equity_feed_process = st.session_state.get("equity_feed_process")
+_equity_feed_owned_running = (
+    _equity_feed_process is not None and _equity_feed_process.poll() is None
+)
+_equity_feed_running = _equity_feed_heartbeat or _equity_feed_owned_running
+
+if st.sidebar.button(
+    "CONNECT ANGEL ONE · READ ONLY",
+    type="primary",
+    width="stretch",
+    disabled=_equity_feed_running,
+):
+    try:
+        if not LIVE_RUNNER.exists():
+            raise FileNotFoundError(f"Feed runner not found: {LIVE_RUNNER}")
+        flags = 0
+        if sys.platform == "win32":
+            flags = (
+                getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            )
+        _started = subprocess.Popen(
+            [sys.executable, str(LIVE_RUNNER)],
+            cwd=str(APP_DIR),
+            creationflags=flags,
+        )
+        st.session_state["equity_feed_process"] = _started
+        st.sidebar.success(
+            f"Read-only feed console opened (PID {_started.pid}). "
+            "Keep that console open during the market session."
+        )
+    except Exception as exc:
+        st.sidebar.error(f"Could not start Angel One feed: {type(exc).__name__}: {exc}")
+
+if _equity_feed_running:
+    _conn = str(_equity_feed_status.get("connection", "RUNNING")).upper()
+    _health = str(_equity_feed_status.get("status", "UNKNOWN")).upper()
+    st.sidebar.success(f"FEED RUNNER ACTIVE · {_conn} / {_health}")
+    if _equity_feed_owned_running:
+        if st.sidebar.button("DISCONNECT FEED", width="stretch"):
+            try:
+                if sys.platform == "win32":
+                    _equity_feed_process.send_signal(signal.CTRL_BREAK_EVENT)
+                else:
+                    _equity_feed_process.send_signal(signal.SIGINT)
+                st.sidebar.info("Stop request sent. The feed will save its final status and exit.")
+            except Exception as exc:
+                st.sidebar.error(f"Could not send stop request: {type(exc).__name__}: {exc}")
+    else:
+        st.sidebar.caption(
+            "This feed was started outside this dashboard. Stop it with Ctrl+C in its PowerShell window."
+        )
+else:
+    st.sidebar.warning("FEED RUNNER NOT ACTIVE · Connect to start market data.")
+
 st.markdown(
     """
     <style>
