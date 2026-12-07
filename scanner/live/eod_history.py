@@ -40,10 +40,11 @@ def normalize_candles(rows: Any) -> pd.DataFrame:
     else:
         stamps = stamps.dt.normalize()
     frame.index = pd.DatetimeIndex(stamps, name="Date")
+    frame = frame.loc[frame.index.notna()]
 
     for column in OHLCV:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
-    frame = frame.replace([float("inf"), float("-inf")], pd.NA)
+    frame = frame.replace([float("inf"), float("-inf")], float("nan"))
     frame = frame.dropna(subset=list(OHLCV))
     frame = frame[
         (frame["Open"] > 0)
@@ -177,6 +178,8 @@ class AngelOneDailyHistoryClient:
             raise ValueError("as_of must be timezone-aware.")
         current = current.astimezone(IST)
         cache = self.read_cache(symbol, token)
+        if target_date is not None and not cache.empty:
+            cache = cache.loc[cache.index.date <= target_date]
         cached_last = cache.index[-1].date() if not cache.empty else None
 
         if (
