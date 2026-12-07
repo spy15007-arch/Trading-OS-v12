@@ -19,6 +19,9 @@ APP_DIR = Path(__file__).resolve().parent
 LIVE_DIR = APP_DIR / "reports" / "angelone_live"
 LIVE_STATUS_FILE = LIVE_DIR / "feed_status.json"
 LIVE_RUNNER = APP_DIR / "run_angelone_feed.py"
+EOD_DIR = APP_DIR / "reports" / "angelone_eod"
+EOD_STATUS_FILE = EOD_DIR / "status.json"
+EOD_RUNNER = APP_DIR / "run_after_hours_radar.py"
 
 
 def read_equity_feed_status() -> dict:
@@ -34,6 +37,29 @@ def feed_heartbeat_is_active(status: dict, max_age_seconds: int = 25) -> bool:
         return False
     connection = str(status.get("connection", "")).upper()
     if connection == "STOPPED":
+        return False
+    stamp_text = status.get("updated_at_ist")
+    if not stamp_text:
+        return False
+    try:
+        stamp = datetime.fromisoformat(str(stamp_text))
+        if stamp.tzinfo is None:
+            return False
+        age = (datetime.now(stamp.tzinfo) - stamp).total_seconds()
+        return -5 <= age <= max_age_seconds
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def read_eod_status() -> dict:
+    try:
+        return json.loads(EOD_STATUS_FILE.read_text(encoding="utf-8")) if EOD_STATUS_FILE.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def eod_heartbeat_is_active(status: dict, max_age_seconds: int = 180) -> bool:
+    if not isinstance(status, dict) or str(status.get("state", "")).upper() != "RUNNING":
         return False
     stamp_text = status.get("updated_at_ist")
     if not stamp_text:
@@ -73,9 +99,9 @@ _equity_now_ist = datetime.now(ZoneInfo("Asia/Kolkata"))
 _equity_feed_window_closed = _equity_now_ist.time() >= clock_time(15, 40)
 
 if _equity_feed_window_closed:
-    st.sidebar.warning(
-        "NSE live-feed session window ended at 3:40 PM IST. "
-        "Start the feed before the next market session; a late start exits without subscribing."
+    st.sidebar.info(
+        "NSE cash-market hours have ended. The WebSocket may wait without fresh ticks; "
+        "use the After-Hours Equity Radar below for completed-daily-candle analysis."
     )
 
 if st.sidebar.button(
@@ -258,6 +284,107 @@ def render_live_feed_panel() -> None:
 
 
 render_live_feed_panel()
+
+
+@st.fragment(run_every="5s")
+def render_after_hours_radar_panel() -> None:
+    with st.expander("AFTER-HOURS EQUITY RADAR — ANGEL ONE DAILY HISTORY", expanded=True):
+        eod_status = read_eod_status()
+        eod_process = st.session_state.get("eod_radar_process")
+        process_running = eod_process is not None and eod_process.poll() is None
+        status_running = eod_heartbeat_is_active(eod_status)
+        running = process_running or status_running
+        state = str(eod_status.get("state", "NOT_RUN")).upper()
+        phase = str(eod_status.get("phase", "READY")).replace("_", " ").title()
+
+        st.caption(
+            "Read-only Angel One Historical REST candles · latest completed daily session · "
+            "cached locally · no second WebSocket · no broker order placement."
+        )
+
+        if eod_status:
+            total = int(eod_status.get("total", eod_status.get("mapped_equities", 0)) or 0)
+            processed = int(eod_status.get("processed", 0) or 0)
+            valid = int(eod_status.get("valid", eod_status.get("valid_data_count", 0)) or 0)
+            cache_hits = int(eod_status.get("cache_hits", 0) or 0)
+            api_requests = int(eod_status.get("api_requests", eod_status.get("historical_api_requests", 0)) or 0)
+            c1, c2, c3, c4, c5 = st.columns(5)
+            c1.metric("Run status", state)
+            c2.metric("History processed", f"{processed}/{total}" if total else "—")
+            c3.metric("Valid histories", valid)
+            c4.metric("Cache hits", cache_hits)
+            c5.metric("Historical API calls", api_requests)
+            if total:
+                st.progress(min(1.0, processed / total))
+            st.caption(
+                f"Phase: {phase} · Current stock: {eod_status.get('current_symbol') or '—'} · "
+                f"Data date: {eod_status.get('data_as_of', eod_status.get('data_cutoff_date', 'not available'))} · "
+                f"Updated: {eod_status.get('updated_at_ist', 'unknown')}"
+            )
+
+            if state == "FAILED":
+                st.error(f"After-hours radar failed: {eod_status.get('error', 'See the runner console for details.')}")
+            elif state == "INCOMPLETE":
+                st.warning(
+                    f"Historical coverage is incomplete ({eod_status.get('coverage_pct', 0)}%). "
+                    "The qualified shortlist is suppressed."
+                )
+            elif state == "COMPLETE":
+                st.success(
+                    f"Completed using Angel One daily history through "
+                    f"{eod_status.get('data_as_of', 'the last available session')}. "
+                    f"Qualified stocks: {int(eod_status.get('qualified_count', 0) or 0)}."
+                )
+                result_path = REPORT_DIR / "swing_scan.csv"
+                if result_path.is_file():
+                    try:
+                        eod_results = pd.read_csv(result_path)
+                    except Exception as exc:
+                        st.warning(f"Could not read the completed radar results: {exc}")
+                    else:
+                        if not eod_results.empty:
+                            display_columns = [
+                                "rank", "symbol", "setup", "score", "price", "breakout_pct",
+                                "rsi", "rvol", "entry", "stop_loss", "target_1", "target_2",
+                                "target_3", "target_4",
+                            ]
+                            st.dataframe(
+                                eod_results[[column for column in display_columns if column in eod_results.columns]],
+                                width="stretch",
+                                hide_index=True,
+                            )
+                        else:
+                            st.info("No stocks met the strict swing-radar filters. No-trade is valid.")
+            elif state == "RUNNING":
+                st.info("Historical scan is running. This does not depend on live market ticks.")
+
+        if not running:
+            if not EOD_RUNNER.is_file():
+                st.error("After-hours radar runner is missing. Update Trading OS to the feature branch before using this control.")
+            elif st.button("RUN AFTER-HOURS EQUITY RADAR · READ ONLY", type="primary", key="run_after_hours_radar"):
+                try:
+                    flags = 0
+                    if sys.platform == "win32":
+                        flags = (
+                            getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+                            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                        )
+                    started = subprocess.Popen(
+                        [sys.executable, str(EOD_RUNNER)],
+                        cwd=str(APP_DIR),
+                        creationflags=flags,
+                    )
+                    st.session_state["eod_radar_process"] = started
+                    st.success(
+                        f"After-hours historical scan started in its own console (PID {started.pid})."
+                    )
+                except Exception as exc:
+                    st.error(f"Could not start the after-hours radar: {type(exc).__name__}: {exc}")
+        else:
+            st.info("One after-hours radar run is already active. Do not start another run.")
+
+
+render_after_hours_radar_panel()
 st.divider()
 with st.expander("STOCK MOMENTUM ENGINE — EVENT & ANOMALY WATCH", expanded=True):
     engine_summary_path = REPORT_DIR / "stock_engine_summary.json"
