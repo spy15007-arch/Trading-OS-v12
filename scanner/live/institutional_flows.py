@@ -18,9 +18,9 @@ import requests
 
 NSE_PAGE = "https://www.nseindia.com/reports/fii-dii/"
 NSE_FII_DII_API = "https://www.nseindia.com/api/fiidiiTradeReact"
-PARTICIPANT_OI_URL = (
-    "https://nsearchives.nseindia.com/content/nsccl/"
-    "fao_participant_oi_{date}.csv"
+PARTICIPANT_OI_URLS = (
+    "https://archives.nseindia.com/content/nsccl/fao_participant_oi_{date}.csv",
+    "https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_{date}.csv",
 )
 DEFAULT_CACHE_DIR = Path.home() / ".trading_intelligence" / "angelone_shared" / "institutional"
 
@@ -224,19 +224,22 @@ def fetch_institutional_data(
     errors = []
     for offset in range(max(1, int(lookback_days))):
         report_date = target - timedelta(days=offset)
-        url = PARTICIPANT_OI_URL.format(date=report_date.strftime("%d%m%Y"))
-        try:
-            report = client.get(url, headers=headers, timeout=(8, 20))
-            if report.status_code == 404:
+        for url_template in PARTICIPANT_OI_URLS:
+            url = url_template.format(date=report_date.strftime("%d%m%Y"))
+            try:
+                report = client.get(url, headers=headers, timeout=(8, 20))
+                if report.status_code == 404:
+                    continue
+                report.raise_for_status()
+                participant_data = parse_participant_oi_csv(
+                    report.text, report_date=report_date
+                )
+                break
+            except (requests.RequestException, ValueError) as exc:
+                errors.append(f"{report_date.isoformat()}: {type(exc).__name__}")
                 continue
-            report.raise_for_status()
-            participant_data = parse_participant_oi_csv(
-                report.text, report_date=report_date
-            )
+        if participant_data is not None:
             break
-        except (requests.RequestException, ValueError) as exc:
-            errors.append(f"{report_date.isoformat()}: {type(exc).__name__}")
-            continue
 
     result = {
         "updated_at_ist": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
