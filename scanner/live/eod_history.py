@@ -36,7 +36,7 @@ def normalize_candles(rows: Any) -> pd.DataFrame:
     frame.columns = ["Timestamp", *OHLCV]
     stamps = pd.to_datetime(frame.pop("Timestamp"), errors="coerce")
     if getattr(stamps.dt, "tz", None) is not None:
-        stamps = stamps.dt.tz_convert(IST).dt.tz_localize(None)
+        stamps = stamps.dt.tz_convert(IST).dt.normalize().dt.tz_localize(None)
     else:
         stamps = stamps.dt.normalize()
     frame.index = pd.DatetimeIndex(stamps, name="Date")
