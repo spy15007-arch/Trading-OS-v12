@@ -120,6 +120,7 @@ def main() -> int:
         final_status = builder.status()
         final_status.update({
             "connection": "STOPPED",
+            "status": "STOPPED",
             "error": state["error"],
             "updated_at_ist": datetime.now(IST).isoformat(),
             "unmapped_symbols": missing,
