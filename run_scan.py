@@ -379,21 +379,39 @@ def build_markdown(results, market_regime, status, coverage_text, summary=None):
         "",
     ]
 
-    if status != "COMPLETE":
+    if status == "INCOMPLETE":
         lines += [
             "## Important: scan incomplete",
             "",
             (
-                "The shortlist is not reliable because the benchmark, "
-                "constituents, or enough stock histories could not be downloaded."
+                "No usable stock histories were available, or the benchmark "
+                "could not establish a valid market regime."
             ),
             (
-                "Do not interpret zero candidates as a market signal. "
-                "Retry after data access is restored."
+                "No shortlist was published. Retry after data access is restored; "
+                "do not interpret the empty result as a market signal."
             ),
             "",
         ]
         return "\n".join(lines) + "\n"
+
+    if status == "PARTIAL":
+        lines += [
+            "## PARTIAL COVERAGE — shortlist from available valid histories",
+            "",
+            (
+                f"{valid_data_count} of {stocks_in_universe} universe stocks had "
+                "valid history for this run. Missing, stale, or unmapped stocks "
+                "were excluded individually; the remaining stocks were scored "
+                "with the normal quality filters."
+            ),
+            (
+                f"Unavailable histories: {int(summary.get('missing_data_count', 0) or 0)}. "
+                "See the data-coverage diagnostics for the excluded symbols. "
+                "This is not a complete-universe scan."
+            ),
+            "",
+        ]
 
     if not results:
         lines += [
@@ -637,12 +655,17 @@ def print_results(results, market_regime, status, coverage_text):
     )
     print("=" * 78)
 
-    if status != "COMPLETE":
+    if status == "INCOMPLETE":
         print(
-            "SCAN INCOMPLETE — do not treat an empty list "
-            "as a valid market signal."
+            "SCAN INCOMPLETE — no usable stock histories or benchmark; "
+            "no shortlist published."
         )
         return
+    if status == "PARTIAL":
+        print(
+            "PARTIAL COVERAGE — ranked shortlist uses only stocks with "
+            "valid histories; missing stocks were excluded."
+        )
 
     if not results:
         print(
