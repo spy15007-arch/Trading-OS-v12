@@ -350,7 +350,7 @@ def run_shared_market_stream(
     )
 
     def opened(wsapp):
-        socket.subscribe("TRADINGOSALL", socket.SNAP_QUOTE, token_list)
+        socket.subscribe("SHARED0001", socket.SNAP_QUOTE, token_list)
         if on_status:
             on_status("CONNECTED")
 
