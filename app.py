@@ -552,7 +552,11 @@ def render_market_positioning_panel() -> None:
                     "Index Futures Long": values.get("index_futures_long"),
                     "Index Futures Short": values.get("index_futures_short"),
                     "Net Futures OI": values.get("index_futures_net"),
-                    "Net OI Change vs Previous Report": changes.get("index_futures_net_change"),
+                    "Net Futures OI Change": changes.get("index_futures_net_change"),
+                    "Index Calls Long": values.get("index_call_long"),
+                    "Index Calls Short": values.get("index_call_short"),
+                    "Index Puts Long": values.get("index_put_long"),
+                    "Index Puts Short": values.get("index_put_short"),
                     "Report Date": participant_data.get("date"),
                 })
             if participant_rows:
