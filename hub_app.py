@@ -18,10 +18,10 @@ WORKSPACES = [
         "detail": "Index options buying · independent strategy rules · buying paper book",
     },
     {
-        "name": "OPTIONS SELLING",
+        "name": "VIX-ASSISTED OPTIONS SELLING",
         "port": 8513,
         "url": "http://127.0.0.1:8513/",
-        "detail": "Defined-risk spreads · independent selling rules · selling paper ledger",
+        "detail": "Defined-risk spreads on NIFTY 50, BANK NIFTY and SENSEX · India VIX is a volatility filter only",
     },
     {
         "name": "EQUITY SCANNER",
@@ -153,19 +153,25 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
+    # Use native Streamlit card containers and link buttons so that
+    # workspace names and actions remain visible with the configured dark theme.
     cols = st.columns(3)
     for col, workspace in zip(cols, WORKSPACES):
         ready = app_is_ready(workspace["port"])
         with col:
-            status = "READY — OPEN WORKSPACE" if ready else "STARTING / OFFLINE"
-            st.markdown(
-                f"<a class='engine-card' href='{workspace['url']}' target='_self'>"
-                f"<div class='kicker'>{status}</div>"
-                f"<div class='name'>{workspace['name']}</div>"
-                f"<div class='detail'>{workspace['detail']}</div>"
-                "</a>",
-                unsafe_allow_html=True,
-            )
+            with st.container(border=True):
+                st.markdown(f"### {workspace['name']}")
+                if ready:
+                    st.success("READY · OPEN WORKSPACE")
+                else:
+                    st.warning("STARTING / OFFLINE")
+                st.write(workspace["detail"])
+                st.link_button(
+                    "OPEN WORKSPACE",
+                    workspace["url"],
+                    type="primary",
+                    use_container_width=True,
+                )
 
     st.divider()
     st.subheader("ANGEL ONE — EQUITY LIVE FEED")
