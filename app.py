@@ -71,6 +71,17 @@ with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
         )
         if connection != "CONNECTED":
             st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
+            st.caption(
+                "The Equity Scanner feed does not have an in-page Connect button. "
+                "It is operated as a separate read-only PowerShell process. "
+                "Check whether it is already running before starting another copy."
+            )
+            st.code(
+                "Get-CimInstance Win32_Process | "
+                "Where-Object { $_.CommandLine -match 'run_angelone_feed\\.py' } | "
+                "Select-Object ProcessId, CommandLine",
+                language="powershell",
+            )
         if provider_status != "RECEIVING":
             st.warning(f"Live feed health is {provider_status}. Stale or missing ticks are not valid scan inputs.")
         if live_status.get("error"):
