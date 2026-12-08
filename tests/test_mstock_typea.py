@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import struct
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from scanner.live.mstock_typea import (
     MStockAPIError,
@@ -100,9 +101,14 @@ class MStockTypeAClientTests(unittest.TestCase):
         )
         session = client.authenticate(otp_provider=lambda: "654321")
         self.assertGreater(session.expires_at, datetime.now(timezone.utc))
-        self.assertLessEqual(session.expires_at, datetime.now(timezone.utc).replace(
-            hour=23, minute=59, second=59, microsecond=999999
-        ) + __import__("datetime").timedelta(seconds=1))
+        local_expiry = session.expires_at.astimezone(ZoneInfo("Asia/Kolkata"))
+        next_midnight = datetime.combine(
+            datetime.now(ZoneInfo("Asia/Kolkata")).date() + timedelta(days=1),
+            time.min,
+            tzinfo=ZoneInfo("Asia/Kolkata"),
+        )
+        self.assertLessEqual(local_expiry, next_midnight)
+        self.assertEqual(local_expiry.tzinfo.key, "Asia/Kolkata")
 
     def test_websocket_url_contains_encoded_api_key_and_access_token(self):
         http = FakeHTTPSession([
