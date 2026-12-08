@@ -27,7 +27,7 @@ This file is the durable GitHub project record. Update it whenever a decision ch
 ## Current workstream
 - Branch: `project/engine-build-and-requirements-baseline`
 - Purpose: preserve the consolidated requirements and implement the engines incrementally with testable milestones.
-- Initial milestone: requirements baseline and project continuity record.
+- Initial milestone: requirements baseline and project continuity record — committed on the development branch.\n- Market-structure calculation foundation: CPR, PDH/PDL, PWH/PWL, multi-timeframe swing-zone clustering, trendline candidates, candidate parallel channels, and Fibonacci retracements with validated opposite swing anchors.\n- CI for the initial foundation passed: Trading OS quality checks and Trading OS v12 Tests. The later Fibonacci/channel additions are awaiting the next CI run.
 - Next implementation milestones:
   1. Inspect and map current OS code plus the independent buying/selling repositories; identify existing ledgers and avoid duplicating them.
   2. Build/test the daily market-structure calculation service (CPR, PDH/PDL, PWH/PWL, multi-timeframe swing zones, channels/trendlines, Fibonacci validity, daily lock).
@@ -38,7 +38,7 @@ This file is the durable GitHub project record. Update it whenever a decision ch
   7. Merge only after CI and review pass; then provide the user one PowerShell update command.
 
 ## Work status (do not overstate)
-- Requirements baseline: being added in this branch.
+- Requirements baseline: committed on development branch.\n- Market-structure calculation foundation: implemented in development branch; CI passed before latest Fibonacci/channel additions. Not yet integrated with chart UI or live data.
 - Complete buying/selling workflows: NOT YET VERIFIED end-to-end.
 - Daily chart overlays and 09:15 locked map: NOT YET VERIFIED implemented.
 - Trailing/reversal automatic paper exits: NOT YET VERIFIED implemented.
@@ -46,4 +46,4 @@ This file is the durable GitHub project record. Update it whenever a decision ch
 - No broker order placement is permitted.
 
 ## Change log
-- 2026-12-08: Created this continuity log and consolidated requirements from the user's prior decisions. No local machine changes were made.
+- 2026-12-08: Created this continuity log and consolidated requirements from the user's prior decisions.\n- 2026-12-08: Added deterministic market-structure calculation foundation and tests. Initial two CI workflows passed. Added Fibonacci retracement and candidate channel generation with additional tests; latest CI pending. No local machine changes were made.
