@@ -14,6 +14,7 @@ DAY = date(2026, 12, 8)
 
 def valid_map():
     return {
+        "underlying": "NIFTY",
         "session_date": DAY.isoformat(),
         "generated_at_ist": datetime(2026, 12, 8, 8, 45, tzinfo=IST).isoformat(),
         "locked_for_session": True,
