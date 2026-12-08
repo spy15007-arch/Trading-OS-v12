@@ -29,6 +29,7 @@ HISTORICAL_INTERVALS = {
 SUPPORTED_EXCHANGES = {"NSE", "NFO", "BSE", "BFO"}
 PRICE_DIVISOR = 100.0
 MSTOCK_EPOCH = datetime(1980, 1, 1, tzinfo=timezone.utc)
+IST = ZoneInfo("Asia/Kolkata")
 
 
 class MStockAPIError(RuntimeError):
@@ -469,8 +470,8 @@ class MStockTypeAClient:
             )
 
         token, user_id = self._extract_access_token(payload)
-        now = datetime.now(timezone.utc)
-        midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        now = datetime.now(IST)
+        midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=IST)
         expires_at = min(now + timedelta(hours=12), midnight)
         self.session = MStockSession(token, expires_at, user_id)
         return self.session
