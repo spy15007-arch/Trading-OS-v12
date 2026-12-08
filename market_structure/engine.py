@@ -224,13 +224,25 @@ def _channels(trendlines: list[dict]) -> list[dict]:
                     continue
                 if lower.get("status") != "CONFIRMED_THREE_TOUCH" or upper.get("status") != "CONFIRMED_THREE_TOUCH":
                     continue
-                # Verify the upper boundary stays above the lower boundary at
-                # both shared anchor timestamps; otherwise this is not a channel.
-                lower_a = lower["anchor_1"]
-                upper_a = upper["anchor_1"]
-                lower_b = lower["anchor_2"]
-                upper_b = upper["anchor_2"]
-                if float(upper_a["price"]) <= float(lower_a["price"]) or float(upper_b["price"]) <= float(lower_b["price"]):
+                # Compare both lines over their common time interval rather
+                # than comparing anchors that may have different timestamps.
+                lower_start = pd.Timestamp(lower["anchor_1"]["time"]).value
+                lower_end = pd.Timestamp(lower["anchor_2"]["time"]).value
+                upper_start = pd.Timestamp(upper["anchor_1"]["time"]).value
+                upper_end = pd.Timestamp(upper["anchor_2"]["time"]).value
+                common_start = max(lower_start, upper_start)
+                common_end = min(lower_end, upper_end)
+                if common_start >= common_end:
+                    continue
+                def project(line: dict, timestamp_ns: int) -> float:
+                    anchor = line["anchor_1"]
+                    anchor_ns = pd.Timestamp(anchor["time"]).value
+                    slope_per_ns = float(line["slope_per_day"]) / 86_400_000_000_000
+                    return float(anchor["price"]) + slope_per_ns * (timestamp_ns - anchor_ns)
+                if (
+                    project(upper, common_start) <= project(lower, common_start)
+                    or project(upper, common_end) <= project(lower, common_end)
+                ):
                     continue
                 channels.append({
                     "timeframe": timeframe,
