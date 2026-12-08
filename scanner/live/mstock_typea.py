@@ -631,6 +631,16 @@ class MStockTypeAClient:
 
         def failed(wsapp, error):
             detail = f"{type(error).__name__}: {str(error)[:220]}"
+            secrets = [
+                self.credentials.api_key,
+                self.credentials.username,
+                self.credentials.password,
+                self.credentials.totp_secret,
+                access_token,
+            ]
+            for secret in secrets:
+                if secret:
+                    detail = detail.replace(secret, "[REDACTED]")
             if on_error:
                 on_error(detail)
             if on_status:
