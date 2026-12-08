@@ -25,6 +25,9 @@ LIVE_RUNNER = APP_DIR / "run_angelone_feed.py"
 EOD_DIR = APP_DIR / "reports" / "angelone_eod"
 EOD_STATUS_FILE = EOD_DIR / "status.json"
 EOD_RUNNER = APP_DIR / "run_after_hours_radar.py"
+MSTOCK_SHARED_DIR = Path.home() / ".trading_intelligence" / "mstock_shared"
+MSTOCK_STATUS_FILE = MSTOCK_SHARED_DIR / "feed_status.json"
+MSTOCK_RUNNER = APP_DIR / "run_mstock_feed.py"
 
 
 def read_equity_feed_status() -> dict:
@@ -159,6 +162,71 @@ if _equity_feed_running:
 else:
     st.sidebar.warning("FEED RUNNER NOT ACTIVE · Connect to start market data.")
 
+st.sidebar.divider()
+st.sidebar.markdown("### m.Stock Type A · READ ONLY")
+try:
+    _mstock_feed_status = (
+        json.loads(MSTOCK_STATUS_FILE.read_text(encoding="utf-8"))
+        if MSTOCK_STATUS_FILE.is_file() else {}
+    )
+except (OSError, json.JSONDecodeError):
+    _mstock_feed_status = {}
+_mstock_feed_heartbeat = feed_heartbeat_is_active(_mstock_feed_status)
+_mstock_feed_process = st.session_state.get("mstock_feed_process")
+_mstock_feed_owned_running = (
+    _mstock_feed_process is not None and _mstock_feed_process.poll() is None
+)
+_mstock_feed_running = _mstock_feed_heartbeat or _mstock_feed_owned_running
+
+if st.sidebar.button(
+    "CONNECT m.STOCK · READ ONLY",
+    type="secondary",
+    width="stretch",
+    disabled=_mstock_feed_running,
+):
+    try:
+        if not MSTOCK_RUNNER.is_file():
+            raise FileNotFoundError(f"m.Stock feed runner not found: {MSTOCK_RUNNER}")
+        flags = 0
+        if sys.platform == "win32":
+            flags = (
+                getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            )
+        _mstock_started = subprocess.Popen(
+            [sys.executable, str(MSTOCK_RUNNER)],
+            cwd=str(APP_DIR),
+            creationflags=flags,
+        )
+        st.session_state["mstock_feed_process"] = _mstock_started
+        st.sidebar.success(
+            f"m.Stock read-only console opened (PID {_mstock_started.pid}). "
+            "Enter SMS OTP in that console if TOTP is not configured."
+        )
+    except Exception as exc:
+        st.sidebar.error(f"Could not start m.Stock feed: {type(exc).__name__}: {exc}")
+
+if _mstock_feed_running:
+    if _mstock_feed_heartbeat:
+        _mstock_conn = str(_mstock_feed_status.get("connection", "UNKNOWN")).upper()
+        st.sidebar.success(f"m.Stock FEED ACTIVE · {_mstock_conn}")
+    else:
+        st.sidebar.info("m.Stock process started · waiting for authentication/feed status")
+    if _mstock_feed_owned_running:
+        if st.sidebar.button("DISCONNECT m.STOCK FEED", width="stretch"):
+            try:
+                if sys.platform == "win32":
+                    _mstock_feed_process.send_signal(signal.CTRL_BREAK_EVENT)
+                else:
+                    _mstock_feed_process.send_signal(signal.SIGINT)
+                st.sidebar.info("m.Stock stop request sent.")
+            except Exception as exc:
+                st.sidebar.error(f"Could not stop m.Stock feed: {type(exc).__name__}: {exc}")
+    else:
+        st.sidebar.caption("This m.Stock feed was started outside this dashboard.")
+else:
+    st.sidebar.warning("m.Stock feed is not active.")
+
 st.markdown(
     """
     <style>
@@ -287,6 +355,42 @@ def render_live_feed_panel() -> None:
 
 
 render_live_feed_panel()
+
+
+@st.fragment(run_every="5s")
+def render_mstock_feed_panel() -> None:
+    status_file = Path.home() / ".trading_intelligence" / "mstock_shared" / "feed_status.json"
+    with st.expander("m.STOCK TYPE A — SECOND MARKET-DATA PROVIDER", expanded=False):
+        try:
+            status = json.loads(status_file.read_text(encoding="utf-8")) if status_file.is_file() else {}
+        except (OSError, json.JSONDecodeError):
+            status = {}
+        if not status:
+            st.info("m.Stock Type A feed has not been started. Configure local credentials, then use CONNECT m.STOCK in the sidebar.")
+        else:
+            connection = str(status.get("connection", "UNKNOWN")).upper()
+            a, b, c, d = st.columns(4)
+            a.metric("Connection", connection)
+            b.metric("Mapped equities", int(status.get("mapped_equity_instruments", 0)))
+            c.metric("Instruments with ticks", int(status.get("instruments_with_ticks", 0)))
+            d.metric("Ticks received", int(status.get("tick_count", 0)))
+            st.caption(
+                f"Provider {status.get('provider', 'MSTOCK_TYPEA')} · "
+                f"Feed {status.get('feed_type', 'UNKNOWN')} · "
+                f"Updated {status.get('updated_at_ist', 'unknown')} · "
+                f"Last tick {status.get('last_tick_ist', 'not received')} · "
+                f"Universe {status.get('universe_size', 'unknown')} · "
+                f"Unmapped {status.get('unmapped_count', 0)}"
+            )
+            if status.get("error"):
+                st.warning(str(status["error"]))
+            st.caption(
+                "Independent m.Stock data store. It is not merged with Angel One ticks or used as a scan input "
+                "until provider selection validates matching symbols, timestamps and freshness."
+            )
+
+
+render_mstock_feed_panel()
 
 
 @st.fragment(run_every="5s")

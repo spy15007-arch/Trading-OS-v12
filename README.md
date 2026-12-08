@@ -51,3 +51,31 @@ cards. Every workspace has the same top navigation links, which target the
 current browser tab; no separate browser tabs are opened.
 All applications remain bound to 127.0.0.1. Market data is read-only and
 broker order placement remains disabled.
+
+## m.Stock Type A read-only market-data connector
+
+Trading OS can also run a separate m.Stock Type A quote feed. It uses the official
+m.Stock Type A authentication and market-data interfaces, but the local adapter
+exposes only authentication, instrument metadata, quotes, historical candles and
+market-data WebSocket streaming. It does not expose order placement, modification
+or cancellation methods.
+
+1. Run python tools/configure_mstock_typea.py from this repository. The helper
+   prompts locally for the API key, username and password. Choose SMS OTP or
+   provide the authenticator seed only when TOTP is enabled for Trading APIs.
+   Credentials stay in the ignored local .env; no access token is written to disk.
+2. Start the independent feed with python run_mstock_feed.py. For SMS OTP,
+   enter the OTP in that feed console. With TOTP configured, authentication is
+   generated locally.
+3. The m.Stock feed uses its own instrument master and token map and writes
+   provider-specific snapshots and 5-minute candles under
+   %USERPROFILE%\.trading_intelligence\mstock_shared\ and reports\mstock_live\.
+   It does not reuse Angel One instrument tokens or open another Angel One socket.
+4. Stop the m.Stock feed with Ctrl+C in its console. Its API access token
+   expires within 12 hours or at midnight, whichever occurs first; restart or
+   authenticate again when required.
+
+The two providers remain independently identified in their saved data. Do not
+treat one broker's token as the other's token, and do not combine their ticks
+until the unified data router has checked symbol mapping, timestamps and
+freshness. Broker order placement remains disabled.
