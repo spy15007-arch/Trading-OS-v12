@@ -1,6 +1,6 @@
 # Trading OS — Project Continuity Log
 
-Last updated: 2026-12-08 22:05 IST
+Last updated: 2026-12-08 23:13 IST
 
 This file is the durable GitHub project record. Update it whenever a decision changes, a feature is implemented, a test is run, or a milestone is completed.
 
@@ -76,3 +76,5 @@ This file is the durable GitHub project record. Update it whenever a decision ch
 - 2026-12-08: Defined-risk selling ledger now caps simulated slippage-adjusted close debit at the widest defined wing and rejects materially inconsistent raw exit quotes. No partial leg exits are recorded.
 - 2026-12-08: Trading OS v12 CI passed on PR #16 head `83be2abe3aee4d7026fef81ef2967395df059f63`. The local scheduled task has not been installed, live Angel One candle data has not been validated, and no local Windows files/apps have been changed by this work.
 - Remaining cross-project acceptance work: complete independent monitor/background-worker behavior if monitoring must continue after browser closure; verify live quotes and candle quality during market hours; merge the two options-workspace bridge PRs only after final CI; complete chart handoff and end-to-end risk/ledger acceptance; then prepare one consolidated PowerShell update/validation/launch instruction.
+
+- 2026-12-08 (Project Series Chat 39): User requested continuity across the numbered project chats. Continue recording durable requirements, decisions, implementation milestones, CI results, outstanding acceptance work and next actions in this file. User asked to be notified when the consolidated PowerShell implementation/validation/launch instructions are ready; do not send intermediate commands. Current planning estimate communicated: 5–8 working days, target 13–16 December 2026, subject to successful implementation and acceptance checks. Do not describe remote CI as proof of local Windows/market-hours validation.
