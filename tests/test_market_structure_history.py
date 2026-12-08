@@ -9,6 +9,7 @@ import pandas as pd
 from market_structure.history import (
     AngelOneIndexHistoryClient,
     normalize_index_candles,
+    _resample,
 )
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -83,6 +84,30 @@ class IndexHistoryTests(unittest.TestCase):
         self.assertEqual(sources["4h"], "DERIVED_FROM_1H")
         self.assertEqual(sources["20m"], "DERIVED_FROM_5M")
         self.assertEqual(set(frames), {"1d", "4h", "1h", "20m", "15m", "5m"})
+
+    def test_four_hour_resampling_is_session_aligned_and_never_mixes_days(self):
+        stamps = [
+            pd.Timestamp(day, tz=IST) + pd.Timedelta(hours=9, minutes=15)
+            + pd.Timedelta(hours=i)
+            for day in ("2026-12-04", "2026-12-07")
+            for i in range(4)
+        ]
+        frame = pd.DataFrame({
+            "Open": [100, 101, 102, 103, 200, 201, 202, 203],
+            "High": [101, 102, 103, 104, 201, 202, 203, 204],
+            "Low": [99, 100, 101, 102, 199, 200, 201, 202],
+            "Close": [100.5, 101.5, 102.5, 103.5, 200.5, 201.5, 202.5, 203.5],
+            "Volume": [10] * 8,
+        }, index=pd.DatetimeIndex(stamps))
+        result = _resample(frame, "4h")
+        self.assertEqual(
+            list(result.index),
+            [pd.Timestamp("2026-12-04 09:15", tz=IST),
+             pd.Timestamp("2026-12-07 09:15", tz=IST)],
+        )
+        self.assertEqual(result["Open"].tolist(), [100, 200])
+        self.assertEqual(result["High"].tolist(), [104, 204])
+        self.assertEqual(result["Volume"].tolist(), [40, 40])
 
     def test_rate_pacing_is_at_least_one_point_five_seconds(self):
         now = [0.0]
