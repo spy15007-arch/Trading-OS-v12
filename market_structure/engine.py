@@ -144,6 +144,71 @@ def _trendlines(points: list[dict]) -> list[dict]:
     return lines
 
 
+def _fibonacci_levels(points: list[dict]) -> list[dict]:
+    """Return retracement levels only for a completed, ordered swing high/low pair."""
+    output = []
+    for timeframe in ("1d", "4h", "1h"):
+        selected = sorted(
+            (p for p in points if p["timeframe"] == timeframe),
+            key=lambda p: p["time"],
+        )
+        if len(selected) < 2:
+            continue
+        # Find the most recent adjacent opposite-kind swing pair.
+        pair = None
+        for left, right in zip(selected[:-1], selected[1:]):
+            if left["kind"] != right["kind"]:
+                pair = (left, right)
+        if pair is None:
+            continue
+        first, second = pair
+        low_point, high_point = (first, second) if first["kind"] == "SUPPORT" else (second, first)
+        low, high = float(low_point["price"]), float(high_point["price"])
+        if high <= low:
+            continue
+        direction = "UP" if second["kind"] == "RESISTANCE" else "DOWN"
+        ratios = (0.236, 0.382, 0.5, 0.618, 0.786)
+        levels = []
+        for ratio in ratios:
+            price = high - (high - low) * ratio if direction == "UP" else low + (high - low) * ratio
+            levels.append({"ratio": ratio, "price": round(price, 4)})
+        output.append({
+            "timeframe": timeframe,
+            "direction": direction,
+            "swing_low": {"time": pd.Timestamp(low_point["time"]).isoformat(), "price": round(low, 4)},
+            "swing_high": {"time": pd.Timestamp(high_point["time"]).isoformat(), "price": round(high, 4)},
+            "retracements": levels,
+            "status": "VALID_SWING_ANCHORS",
+        })
+    return output
+
+
+def _channels(trendlines: list[dict]) -> list[dict]:
+    """Pair same-timeframe rising/falling support and resistance lines as channel candidates."""
+    channels = []
+    for timeframe in ("1d", "4h", "1h", "20m", "15m", "5m"):
+        support = [x for x in trendlines if x["timeframe"] == timeframe and x["role"] == "SUPPORT"]
+        resistance = [x for x in trendlines if x["timeframe"] == timeframe and x["role"] == "RESISTANCE"]
+        for lower in support:
+            for upper in resistance:
+                lower_slope = lower["slope_per_day"]
+                upper_slope = upper["slope_per_day"]
+                # Parallelism is judged relative to the larger slope magnitude.
+                scale = max(abs(lower_slope), abs(upper_slope), 1e-9)
+                if abs(lower_slope - upper_slope) / scale > 0.35:
+                    continue
+                if lower["kind"] != upper["kind"]:
+                    continue
+                channels.append({
+                    "timeframe": timeframe,
+                    "direction": lower["kind"],
+                    "lower_boundary": lower,
+                    "upper_boundary": upper,
+                    "status": "CANDIDATE_REQUIRES_PRICE_VALIDATION",
+                })
+    return channels
+
+
 def build_daily_market_map(
     frames: Mapping[str, pd.DataFrame],
     session_date: date | str,
@@ -192,6 +257,7 @@ def build_daily_market_map(
     for timeframe, frame in cleaned.items():
         points.extend(_swing_points(frame, timeframe))
     zones = _cluster_zones(points, tolerance_pct)
+    trendlines = _trendlines(points)
     pivots = []
     for point in points:
         pivots.append({**point, "time": pd.Timestamp(point["time"]).isoformat(), "price": round(float(point["price"]), 4)})
@@ -215,7 +281,9 @@ def build_daily_market_map(
         "previous_week": {"pwh": round(prev_week_high, 4), "pwl": round(prev_week_low, 4)},
         "cpr": calculate_cpr(float(prev["High"]), float(prev["Low"]), latest_close),
         "zones": zones,
-        "trendlines": _trendlines(points),
+        "trendlines": trendlines,
+        "channels": _channels(trendlines),
+        "fibonacci": _fibonacci_levels(points),
         "swing_points": pivots,
         "timeframes_used": sorted(cleaned, key=lambda x: TIMEFRAME_WEIGHTS[x], reverse=True),
         "warnings": [] if set(TIMEFRAME_WEIGHTS).issubset(cleaned) else [
