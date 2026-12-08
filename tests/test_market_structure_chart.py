@@ -1,0 +1,70 @@
+import unittest
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+from market_structure.chart import build_market_structure_figure
+
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+class MarketStructureChartTests(unittest.TestCase):
+    def setUp(self):
+        index = pd.date_range("2026-12-08 09:15", periods=4, freq="5min", tz=IST)
+        self.candles = pd.DataFrame({
+            "Open": [100, 101, 102, 101],
+            "High": [102, 103, 103, 104],
+            "Low": [99, 100, 100, 100],
+            "Close": [101, 102, 101, 103],
+            "EMA_9": [100.5, 101, 101.2, 101.8],
+        }, index=index)
+        self.market_map = {
+            "locked_for_session": True,
+            "session_date": "2026-12-08",
+            "cpr": {"pivot": 101, "tc": 102, "bc": 100},
+            "previous_session": {"pdh": 105, "pdl": 95},
+            "previous_week": {"pwh": 108, "pwl": 92},
+            "zones": [{
+                "kind": "SUPPORT", "low": 98, "high": 99,
+                "mid": 98.5, "evidence_label": "moderate confluence",
+            }],
+            "trendlines": [{
+                "timeframe": "1h", "role": "SUPPORT",
+                "status": "CONFIRMED_THREE_TOUCH",
+                "anchor_1": {"time": "2026-12-08T09:15:00+05:30", "price": 97},
+                "anchor_2": {"time": "2026-12-08T09:30:00+05:30", "price": 98},
+            }],
+            "channels": [],
+            "fibonacci": [{
+                "retracements": [{"ratio": 0.618, "price": 100.25}],
+            }],
+            "swing_points": [{
+                "time": "2026-12-08T09:20:00+05:30",
+                "price": 99, "timeframe": "1h", "kind": "SUPPORT",
+            }],
+        }
+
+    def test_renders_candles_and_locked_market_structure_layers(self):
+        figure = build_market_structure_figure(self.candles, self.market_map, title="NIFTY")
+        names = [trace.name for trace in figure.data]
+        self.assertIn("Price", names)
+        self.assertIn("EMA_9", names)
+        self.assertIn("Confirmed swing points", names)
+        self.assertTrue(any("CONFIRMED_THREE_TOUCH" in name for name in names))
+        self.assertTrue(any(shape.get("type") == "rect" for shape in figure.layout.shapes))
+        self.assertIn("locked", figure.layout.title.text)
+
+    def test_refuses_unlocked_map(self):
+        invalid = dict(self.market_map)
+        invalid["locked_for_session"] = False
+        with self.assertRaisesRegex(ValueError, "locked daily market map"):
+            build_market_structure_figure(self.candles, invalid)
+
+    def test_refuses_missing_ohlc_columns(self):
+        with self.assertRaisesRegex(ValueError, "Candles missing required columns"):
+            build_market_structure_figure(self.candles[["Close"]], self.market_map)
+
+
+if __name__ == "__main__":
+    unittest.main()
