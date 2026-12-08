@@ -16,6 +16,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 from urllib.parse import quote, urlencode
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -450,7 +451,7 @@ class MStockTypeAClient:
             # The official Type A Python SDK uses these form field names.
             login_payload = self._post_form(
                 "connect/login",
-                {"Username": self.credentials.username, "Password": self.credentials.password},
+                {"username": self.credentials.username, "password": self.credentials.password},
                 "login",
             )
             if str(login_payload.get("status", "")).lower() != "success":
