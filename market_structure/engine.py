@@ -181,10 +181,13 @@ def build_daily_market_map(
         raise ValueError("Insufficient completed daily history before session date")
     prev = daily.iloc[prior_positions[-1]]
     prev_day = daily_dates[prior_positions[-1]]
-    prior_week_rows = [i for i, value in enumerate(daily_dates) if value.isocalendar()[:2] < prev_day.isocalendar()[:2]]
-    if not prior_week_rows:
+    session_week = day.isocalendar()[:2]
+    earlier_weeks = sorted({value.isocalendar()[:2] for value in daily_dates if value < day and value.isocalendar()[:2] < session_week})
+    if not earlier_weeks:
         raise ValueError("Insufficient prior-week daily history for PWH/PWL")
-    week = daily.iloc[prior_week_rows[-5:]]
+    previous_week_id = earlier_weeks[-1]
+    prior_week_rows = [i for i, value in enumerate(daily_dates) if value.isocalendar()[:2] == previous_week_id]
+    week = daily.iloc[prior_week_rows]
     points = []
     for timeframe, frame in cleaned.items():
         points.extend(_swing_points(frame, timeframe))
