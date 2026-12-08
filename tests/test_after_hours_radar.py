@@ -84,6 +84,33 @@ class AfterHoursRadarTests(unittest.TestCase):
         frame = pd.DataFrame({"Close": np.linspace(100, 180, 250)})
         self.assertEqual(market_regime_from_history(frame), "BULLISH")
 
+    def test_acquire_lock_reclaims_lock_owned_by_dead_process(self):
+        with TemporaryDirectory() as directory:
+            lock_path = Path(directory) / "runner.lock"
+            lock_path.write_text(json.dumps({"pid": 424242}), encoding="utf-8")
+            with (
+                patch.object(radar, "EOD_DIR", Path(directory)),
+                patch.object(radar, "LOCK_FILE", lock_path),
+                patch.object(radar.os, "kill", side_effect=ProcessLookupError),
+            ):
+                radar.acquire_lock()
+            saved = json.loads(lock_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["pid"], radar.os.getpid())
+
+    def test_acquire_lock_preserves_lock_owned_by_live_process(self):
+        with TemporaryDirectory() as directory:
+            lock_path = Path(directory) / "runner.lock"
+            lock_path.write_text(json.dumps({"pid": 424242}), encoding="utf-8")
+            with (
+                patch.object(radar, "EOD_DIR", Path(directory)),
+                patch.object(radar, "LOCK_FILE", lock_path),
+                patch.object(radar.os, "kill", return_value=None),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "already appears to be active"):
+                    radar.acquire_lock()
+            saved = json.loads(lock_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["pid"], 424242)
+
     def test_write_status_retries_transient_windows_permission_error(self):
         with TemporaryDirectory() as directory:
             status_path = Path(directory) / "status.json"
