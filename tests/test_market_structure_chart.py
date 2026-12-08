@@ -52,7 +52,7 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertIn("EMA_9", names)
         self.assertIn("Confirmed swing points", names)
         self.assertTrue(any("CONFIRMED_THREE_TOUCH" in name for name in names))
-        self.assertTrue(any(shape.get("type") == "rect" for shape in figure.layout.shapes))
+        self.assertTrue(any(shape.type == "rect" for shape in figure.layout.shapes))
         self.assertIn("locked", figure.layout.title.text)
 
     def test_refuses_unlocked_map(self):
