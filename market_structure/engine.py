@@ -1,0 +1,236 @@
+"""Deterministic daily market-structure map calculations.
+
+The service is deliberately data-source agnostic. Callers supply validated OHLCV
+frames for completed candles. The returned daily map is a snapshot intended to
+be calculated before 09:15 Asia/Kolkata and held constant for that session.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import date, datetime, time
+from pathlib import Path
+from typing import Mapping
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+IST = ZoneInfo("Asia/Kolkata")
+TIMEFRAME_WEIGHTS = {"1d": 6, "4h": 5, "1h": 4, "20m": 3, "15m": 2, "5m": 1}
+REQUIRED_COLUMNS = ("High", "Low", "Close")
+
+
+def _normalise_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    if frame is None or frame.empty:
+        return pd.DataFrame(columns=list(REQUIRED_COLUMNS))
+    data = frame.copy()
+    if isinstance(data.columns, pd.MultiIndex):
+        data.columns = [str(col[0]) for col in data.columns]
+    lookup = {str(col).strip().lower(): col for col in data.columns}
+    rename = {}
+    for name in ("open", "high", "low", "close", "volume"):
+        if name in lookup:
+            rename[lookup[name]] = name.title()
+    data = data.rename(columns=rename)
+    missing = [name for name in REQUIRED_COLUMNS if name not in data.columns]
+    if missing:
+        raise ValueError("OHLC frame missing required columns: " + ", ".join(missing))
+    for name in ("Open", "High", "Low", "Close", "Volume"):
+        if name in data.columns:
+            data[name] = pd.to_numeric(data[name], errors="coerce")
+    data = data.dropna(subset=list(REQUIRED_COLUMNS))
+    data = data[(data["High"] >= data["Low"]) & (data["High"] > 0) & (data["Low"] > 0)]
+    if not isinstance(data.index, pd.DatetimeIndex):
+        if "Datetime" in data.columns:
+            data = data.set_index(pd.to_datetime(data.pop("Datetime"), errors="coerce"))
+        elif "Date" in data.columns:
+            data = data.set_index(pd.to_datetime(data.pop("Date"), errors="coerce"))
+        else:
+            raise ValueError("OHLC frame must have a DatetimeIndex or Date/Datetime column")
+    data = data[~data.index.isna()].sort_index()
+    return data[~data.index.duplicated(keep="last")]
+
+
+def _date_for_index(value) -> date:
+    stamp = pd.Timestamp(value)
+    if stamp.tzinfo is not None:
+        stamp = stamp.tz_convert(IST)
+    return stamp.date()
+
+
+def calculate_cpr(high: float, low: float, close: float) -> dict:
+    """Calculate classic daily CPR from the previous completed session."""
+    high, low, close = float(high), float(low), float(close)
+    if not all(pd.notna(value) for value in (high, low, close)) or high < low or low <= 0:
+        raise ValueError("Invalid previous-session OHLC values for CPR")
+    pivot = (high + low + close) / 3.0
+    bc = (high + low) / 2.0
+    tc = (2.0 * pivot) - bc
+    return {"pivot": round(pivot, 4), "tc": round(max(tc, bc), 4), "bc": round(min(tc, bc), 4)}
+
+
+def _swing_points(frame: pd.DataFrame, timeframe: str, window: int = 2) -> list[dict]:
+    if len(frame) < (window * 2 + 1):
+        return []
+    highs = frame["High"].astype(float).tolist()
+    lows = frame["Low"].astype(float).tolist()
+    dates = list(frame.index)
+    points = []
+    for i in range(window, len(frame) - window):
+        left_h, right_h = highs[i-window:i], highs[i+1:i+window+1]
+        left_l, right_l = lows[i-window:i], lows[i+1:i+window+1]
+        if highs[i] > max(left_h) and highs[i] >= max(right_h):
+            points.append({"kind": "RESISTANCE", "price": highs[i], "time": dates[i], "timeframe": timeframe})
+        if lows[i] < min(left_l) and lows[i] <= min(right_l):
+            points.append({"kind": "SUPPORT", "price": lows[i], "time": dates[i], "timeframe": timeframe})
+    return points
+
+
+def _cluster_zones(points: list[dict], tolerance_pct: float) -> list[dict]:
+    zones = []
+    for kind in ("SUPPORT", "RESISTANCE"):
+        candidates = sorted((p for p in points if p["kind"] == kind), key=lambda p: p["price"])
+        clusters: list[list[dict]] = []
+        for point in candidates:
+            if not clusters:
+                clusters.append([point])
+                continue
+            centre = sum(x["price"] for x in clusters[-1]) / len(clusters[-1])
+            if abs(point["price"] - centre) / centre <= tolerance_pct:
+                clusters[-1].append(point)
+            else:
+                clusters.append([point])
+        for cluster in clusters:
+            prices = [float(p["price"]) for p in cluster]
+            frames = sorted({p["timeframe"] for p in cluster}, key=lambda x: TIMEFRAME_WEIGHTS.get(x, 0), reverse=True)
+            weight = sum(TIMEFRAME_WEIGHTS.get(x, 0) for x in frames)
+            touches = len(cluster)
+            score = min(100, 25 + weight * 7 + min(touches, 5) * 5)
+            zones.append({
+                "kind": kind,
+                "low": round(min(prices), 4),
+                "high": round(max(prices), 4),
+                "mid": round(sum(prices) / len(prices), 4),
+                "timeframes": frames,
+                "touches": touches,
+                "evidence_score": score,
+                "evidence_label": "strong confluence" if score >= 75 else "moderate confluence" if score >= 50 else "limited evidence",
+                "status": "ACTIVE",
+            })
+    return sorted(zones, key=lambda z: z["mid"])
+
+
+def _trendlines(points: list[dict]) -> list[dict]:
+    lines = []
+    for timeframe in ("1d", "4h", "1h", "20m", "15m", "5m"):
+        for kind in ("SUPPORT", "RESISTANCE"):
+            selected = sorted((p for p in points if p["timeframe"] == timeframe and p["kind"] == kind), key=lambda p: p["time"])
+            if len(selected) < 2:
+                continue
+            first, last = selected[-2], selected[-1]
+            x1, x2 = pd.Timestamp(first["time"]).value, pd.Timestamp(last["time"]).value
+            if x2 == x1:
+                continue
+            slope = (float(last["price"]) - float(first["price"])) / (x2 - x1)
+            lines.append({
+                "timeframe": timeframe,
+                "kind": "ASCENDING" if slope > 0 else "DESCENDING" if slope < 0 else "FLAT",
+                "role": kind,
+                "anchor_1": {"time": pd.Timestamp(first["time"]).isoformat(), "price": round(float(first["price"]), 4)},
+                "anchor_2": {"time": pd.Timestamp(last["time"]).isoformat(), "price": round(float(last["price"]), 4)},
+                "slope_per_day": round(slope * 86_400_000_000_000, 6),
+                "confirmed_swings": len(selected),
+            })
+    return lines
+
+
+def build_daily_market_map(
+    frames: Mapping[str, pd.DataFrame],
+    session_date: date | str,
+    generated_at: datetime,
+    tolerance_pct: float = 0.0015,
+) -> dict:
+    """Build a fixed daily structure map using only candles completed before 09:15 IST."""
+    day = date.fromisoformat(session_date) if isinstance(session_date, str) else session_date
+    if generated_at.tzinfo is None:
+        raise ValueError("generated_at must be timezone-aware")
+    generated_ist = generated_at.astimezone(IST)
+    if generated_ist.date() != day or generated_ist.time() >= time(9, 15):
+        raise ValueError("Daily market map must be generated on session date before 09:15 IST")
+    if not 0 < tolerance_pct <= 0.02:
+        raise ValueError("tolerance_pct must be between 0 and 0.02")
+
+    cleaned = {}
+    for timeframe, raw in frames.items():
+        key = str(timeframe).lower()
+        if key not in TIMEFRAME_WEIGHTS:
+            continue
+        frame = _normalise_frame(raw)
+        # Exclude all bars stamped on the current session date; the map is pre-open.
+        frame = frame[[ _date_for_index(idx) < day for idx in frame.index ]]
+        if not frame.empty:
+            cleaned[key] = frame
+
+    daily = cleaned.get("1d")
+    if daily is None or len(daily) < 2:
+        raise ValueError("At least two completed daily candles are required")
+
+    daily_dates = [_date_for_index(idx) for idx in daily.index]
+    prior_positions = [i for i, value in enumerate(daily_dates) if value < day]
+    if len(prior_positions) < 2:
+        raise ValueError("Insufficient completed daily history before session date")
+    prev = daily.iloc[prior_positions[-1]]
+    prev_day = daily_dates[prior_positions[-1]]
+    prior_week_rows = [i for i, value in enumerate(daily_dates) if value.isocalendar()[:2] < prev_day.isocalendar()[:2]]
+    if not prior_week_rows:
+        raise ValueError("Insufficient prior-week daily history for PWH/PWL")
+    week = daily.iloc[prior_week_rows[-5:]]
+    points = []
+    for timeframe, frame in cleaned.items():
+        points.extend(_swing_points(frame, timeframe))
+    zones = _cluster_zones(points, tolerance_pct)
+    pivots = []
+    for point in points:
+        pivots.append({**point, "time": pd.Timestamp(point["time"]).isoformat(), "price": round(float(point["price"]), 4)})
+    prev_week_high = float(week["High"].max())
+    prev_week_low = float(week["Low"].min())
+    latest_close = float(prev["Close"])
+    return {
+        "schema_version": 1,
+        "session_date": day.isoformat(),
+        "generated_at_ist": generated_ist.isoformat(),
+        "locked_for_session": True,
+        "data_cutoff": "before 09:15 Asia/Kolkata",
+        "previous_session": {
+            "date": prev_day.isoformat(),
+            "high": round(float(prev["High"]), 4),
+            "low": round(float(prev["Low"]), 4),
+            "close": round(latest_close, 4),
+            "pdh": round(float(prev["High"]), 4),
+            "pdl": round(float(prev["Low"]), 4),
+        },
+        "previous_week": {"pwh": round(prev_week_high, 4), "pwl": round(prev_week_low, 4)},
+        "cpr": calculate_cpr(float(prev["High"]), float(prev["Low"]), latest_close),
+        "zones": zones,
+        "trendlines": _trendlines(points),
+        "swing_points": pivots,
+        "timeframes_used": sorted(cleaned, key=lambda x: TIMEFRAME_WEIGHTS[x], reverse=True),
+        "warnings": [] if set(TIMEFRAME_WEIGHTS).issubset(cleaned) else [
+            "One or more requested timeframes are missing; confidence is limited and the map is not a complete multi-timeframe analysis."
+        ],
+        "disclaimer": "Evidence scores are heuristic confluence scores, not probabilities or guarantees.",
+    }
+
+
+def save_daily_market_map(market_map: dict, path: str | Path) -> Path:
+    """Atomically persist the locked map. Existing same-session maps are not overwritten."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        existing = json.loads(destination.read_text(encoding="utf-8"))
+        if existing.get("session_date") == market_map.get("session_date"):
+            raise FileExistsError("A daily market map already exists for this session; preserve the locked snapshot")
+    temporary = destination.with_suffix(destination.suffix + ".tmp")
+    temporary.write_text(json.dumps(market_map, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(temporary, destination)
+    return destination
