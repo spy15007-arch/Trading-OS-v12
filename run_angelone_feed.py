@@ -1,32 +1,44 @@
-"""Run the Angel One feed continuously and local 10:00/10:30 live intraday scans.
+"""Single-instance supervisor for the read-only Angel One shared feed.
 
-The read-only connection may be started at any time and remains active until
-manually stopped. Live ticks and scans still depend on exchange data/session hours.
-The 2:30 PM BTST/swing scan remains on its existing daily-history workflow for
-now; its live snapshot integration is a separate follow-up.
+The supervisor owns exactly one feed-worker child, restarts it after an unexpected
+exit, and recycles a connected-but-stale worker during NSE cash-market hours.
+No order APIs are used.
 """
 from __future__ import annotations
 
 import json
+import os
+import signal
+import subprocess
+import sys
 import time
-from datetime import datetime
+import traceback
+from datetime import datetime, time as clock_time
 from pathlib import Path
-from threading import Event, Lock, Thread
 from zoneinfo import ZoneInfo
 
-from scanner.live.angelone import load_shared_subscription_map, run_shared_market_stream
-from scanner.live.candles import CandleBuilder
-from scanner.live.scheduler import run_intraday_scan
-
-IST = ZoneInfo("Asia/Kolkata")
 ROOT = Path(__file__).resolve().parent
-OUTPUT_DIR = ROOT / "reports" / "angelone_live"
-PERSIST_SECONDS = 1
-SAVE_CANDLES_SECONDS = 5
+WORKER = ROOT / "run_angelone_feed_worker.py"
+IST = ZoneInfo("Asia/Kolkata")
 SHARED_DIR = Path.home() / ".trading_intelligence" / "angelone_shared"
-SHARED_STATUS_FILE = SHARED_DIR / "feed_status.json"
-SHARED_TICKS_FILE = SHARED_DIR / "latest_ticks.json"
-SHARED_FUTURES_HISTORY_FILE = SHARED_DIR / "futures_history.json"
+SHARED_STATUS = SHARED_DIR / "feed_status.json"
+LOCAL_STATUS = ROOT / "reports" / "angelone_live" / "feed_status.json"
+LOCK_FILE = SHARED_DIR / "feed_supervisor.lock"
+SERVICE_STATUS = SHARED_DIR / "supervisor_status.json"
+LOG_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TradingOS" / "logs"
+LOG_FILE = LOG_DIR / "angelone_feed_supervisor.log"
+
+MIN_RESTART_DELAY_SECONDS = 5
+MAX_RESTART_DELAY_SECONDS = 60
+STABLE_RUN_SECONDS = 120
+STALE_TICK_SECONDS = 120
+WORKER_HEARTBEAT_TIMEOUT_SECONDS = 180
+INITIAL_STARTUP_GRACE_SECONDS = 240
+POLL_SECONDS = 1
+
+
+def now_ist() -> datetime:
+    return datetime.now(IST)
 
 
 def write_json_atomic(path: Path, payload: dict) -> None:
@@ -34,361 +46,301 @@ def write_json_atomic(path: Path, payload: dict) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
     temporary.replace(path)
-SCAN_SLOTS = {
-    "10:00": "INTRADAY_1000",
-    "10:30": "INTRADAY_1030",
-}
+
+
+def read_json(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def log(message: str) -> None:
+    stamp = now_ist().isoformat(timespec="seconds")
+    line = f"[{stamp}] {message}"
+    print(line, flush=True)
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        with LOG_FILE.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass
+
+
+def acquire_single_instance_lock():
+    """Hold an OS file lock for the supervisor lifetime; never delete the lock file."""
+    SHARED_DIR.mkdir(parents=True, exist_ok=True)
+    handle = LOCK_FILE.open("a+b")
+    handle.seek(0, os.SEEK_END)
+    if handle.tell() == 0:
+        handle.write(b"\0")
+        handle.flush()
+    handle.seek(0)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def is_cash_market_session(now: datetime) -> bool:
+    local = now.astimezone(IST)
+    return (
+        local.weekday() < 5
+        and clock_time(9, 15) <= local.time().replace(tzinfo=None) <= clock_time(15, 30)
+    )
+
+
+def calculate_restart_delay(current_delay: int, run_seconds: float) -> int:
+    """Back off repeated fast failures; reset after a stable two-minute run."""
+    if run_seconds >= STABLE_RUN_SECONDS:
+        return MIN_RESTART_DELAY_SECONDS
+    return min(max(MIN_RESTART_DELAY_SECONDS, current_delay * 2), MAX_RESTART_DELAY_SECONDS)
+
+
+def stale_worker_reason(
+    status: dict,
+    now: datetime,
+    worker_started_monotonic: float,
+    monotonic_now: float,
+    worker_started_at: datetime,
+) -> str | None:
+    """Return a reason to recycle a stuck worker; never apply tick rules off-session."""
+    if not is_cash_market_session(now):
+        return None
+
+    connection = str(status.get("connection", "")).upper()
+    if connection == "CONNECTED":
+        stamp_text = status.get("last_tick_ist")
+        if stamp_text:
+            try:
+                stamp = datetime.fromisoformat(str(stamp_text))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=IST)
+                stamp = stamp.astimezone(IST)
+                current_now = now.astimezone(IST)
+                worker_start = worker_started_at.astimezone(IST)
+                if stamp.date() == current_now.date() and stamp >= worker_start:
+                    age = (current_now - stamp).total_seconds()
+                    if age > STALE_TICK_SECONDS:
+                        return f"No exchange ticks for {int(age)} seconds during NSE cash hours."
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+    heartbeat_text = status.get("updated_at_ist")
+    if heartbeat_text:
+        try:
+            heartbeat = datetime.fromisoformat(str(heartbeat_text))
+            if heartbeat.tzinfo is None:
+                heartbeat = heartbeat.replace(tzinfo=IST)
+            heartbeat_age = (now.astimezone(IST) - heartbeat.astimezone(IST)).total_seconds()
+            if (
+                heartbeat_age > WORKER_HEARTBEAT_TIMEOUT_SECONDS
+                and monotonic_now - worker_started_monotonic > INITIAL_STARTUP_GRACE_SECONDS
+            ):
+                return f"Feed worker heartbeat stopped for {int(heartbeat_age)} seconds."
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return None
+
+
+def publish_feed_state(connection: str, error: str | None, restart_count: int, worker_pid: int | None) -> None:
+    """Keep the dashboard heartbeat truthful while a worker is being restarted."""
+    stamp = now_ist().isoformat()
+    for path in (SHARED_STATUS, LOCAL_STATUS):
+        payload = read_json(path)
+        payload.update({
+            "connection": connection,
+            "status": connection,
+            "equity_status": connection,
+            "error": error,
+            "updated_at_ist": stamp,
+            "supervisor_pid": os.getpid(),
+            "worker_pid": worker_pid,
+            "supervisor_restart_count": restart_count,
+            "shared_feed": True,
+            "provider": payload.get("provider", "ANGELONE_SMARTAPI"),
+            "feed_type": payload.get("feed_type", "WEBSOCKET_SNAP_QUOTE"),
+        })
+        write_json_atomic(path, payload)
+
+
+def publish_service_state(state: str, restart_count: int, worker_pid: int | None, detail: str | None = None) -> None:
+    write_json_atomic(SERVICE_STATUS, {
+        "state": state,
+        "supervisor_pid": os.getpid(),
+        "worker_pid": worker_pid,
+        "restart_count": restart_count,
+        "updated_at_ist": now_ist().isoformat(),
+        "detail": detail,
+        "log_file": str(LOG_FILE),
+        "broker_order_placement": "DISABLED",
+        "market_data": "READ_ONLY",
+    })
+
+
+def touch_connecting_heartbeat() -> None:
+    """Keep startup/retry visible while the supervisor is waiting for the worker."""
+    stamp = now_ist().isoformat()
+    for path in (SHARED_STATUS, LOCAL_STATUS):
+        payload = read_json(path)
+        connection = str(payload.get("connection", "")).upper()
+        if connection in {"STARTING", "CONNECTING", "AUTHENTICATED", "RECONNECTING"}:
+            payload["updated_at_ist"] = stamp
+            payload["supervisor_pid"] = os.getpid()
+            write_json_atomic(path, payload)
+
+
+def stop_worker(worker: subprocess.Popen, reason: str) -> None:
+    if worker.poll() is not None:
+        return
+    log(f"Requesting feed worker shutdown: {reason}")
+    try:
+        if os.name == "nt":
+            worker.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            worker.send_signal(signal.SIGINT)
+        worker.wait(timeout=8)
+        return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        worker.terminate()
+        worker.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        try:
+            worker.kill()
+            worker.wait(timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def wait_before_restart(seconds: int, restart_count: int, detail: str) -> bool:
+    """Keep the dashboard heartbeat current during backoff and allow a clean stop."""
+    for _ in range(max(0, seconds)):
+        try:
+            time.sleep(1)
+        except KeyboardInterrupt:
+            return False
+        publish_feed_state("RECONNECTING", detail, restart_count, None)
+        publish_service_state("RESTARTING", restart_count, None, detail)
+    return True
 
 
 def main() -> int:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    SHARED_DIR.mkdir(parents=True, exist_ok=True)
-    session_date = datetime.now(IST).date()
-    candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
-    status_file = OUTPUT_DIR / "feed_status.json"
+    if not WORKER.is_file():
+        raise FileNotFoundError(f"Angel One feed worker not found: {WORKER}")
 
-    exchange_token_map, stock_token_map, missing, index_tokens = load_shared_subscription_map()
-    futures_tokens = {
-        label: token
-        for values in exchange_token_map.values()
-        for token, label in values.items()
-        if str(label).endswith(" FUTURES")
-    }
-    stock_token_to_symbol = {token: symbol for symbol, token in stock_token_map.items()}
-    token_to_symbol = {
-        (exchange_type, token): symbol
-        for exchange_type, values in exchange_token_map.items()
-        for token, symbol in values.items()
-    }
-    token_exchange_by_id = {
-        token: exchange_type
-        for exchange_type, values in exchange_token_map.items()
-        for token in values
-    }
-    total_subscriptions = sum(len(values) for values in exchange_token_map.values())
-    universe_size = len(stock_token_map) + len(missing)
-    builder = CandleBuilder(stock_token_to_symbol)
-    latest_ticks: dict[str, dict] = {}
-    futures_history: dict[str, list[dict]] = {label: [] for label in futures_tokens}
-    # Restore only this session's history for the exact currently selected futures tokens.
+    lock_handle = acquire_single_instance_lock()
+    if lock_handle is None:
+        log("Another shared-feed supervisor already owns the single-instance lock; exiting without opening a second socket.")
+        return 0
+
+    worker: subprocess.Popen | None = None
+    restart_count = 0
+    restart_delay = MIN_RESTART_DELAY_SECONDS
     try:
-        saved_history = json.loads(SHARED_FUTURES_HISTORY_FILE.read_text(encoding="utf-8"))
-        saved_contracts = saved_history.get("contracts", {}) if isinstance(saved_history, dict) else {}
-        for label, records in saved_contracts.items():
-            active_token = futures_tokens.get(label)
-            if not active_token or not isinstance(records, list):
-                continue
-            futures_history[label] = [
-                item for item in records
-                if isinstance(item, dict)
-                and str(item.get("token", "")) == str(active_token)
-                and str(item.get("bucket_start_ist", "")).startswith(session_date.isoformat())
-            ][-3000:]
-    except (OSError, json.JSONDecodeError, AttributeError):
-        pass
-    tick_lock = Lock()
-    shared_tick_count = 0
-    last_shared_tick_ist = None
-    last_candle_save = 0.0
-    stop_event = Event()
-    state = {
-        "connection": "STARTING",
-        "error": None,
-        "reconnect_attempts": 0,
-    }
-    completed_scans: set[str] = set()
+        log("Read-only Angel One feed supervisor started. One worker/socket maximum.")
+        while True:
+            worker_started = time.monotonic()
+            worker_started_ist = now_ist()
+            stop_reason = None
+            exit_code = None
 
-    def set_status(value: str) -> None:
-        state["connection"] = value
-        if value == "CONNECTED":
-            state["error"] = None
-        print(f"Angel One feed status: {value}", flush=True)
+            publish_feed_state(
+                "CONNECTING" if restart_count == 0 else "RECONNECTING",
+                None if restart_count == 0 else "Feed worker is being restarted by the supervisor.",
+                restart_count,
+                None,
+            )
+            publish_service_state("STARTING" if restart_count == 0 else "RESTARTING", restart_count, None)
 
-    def receive_tick(message: dict) -> None:
-        nonlocal shared_tick_count, last_shared_tick_ist
-        token = str(message.get("token", "")).strip()
-        try:
-            exchange_type = int(message.get("exchange_type", token_exchange_by_id.get(token, 0)))
-        except (TypeError, ValueError):
-            exchange_type = token_exchange_by_id.get(token, 0)
-        symbol = token_to_symbol.get((exchange_type, token))
-        if not symbol:
-            return
-        tick = dict(message)
-        tick["token"] = token
-        tick["exchange_type"] = exchange_type
-        tick["symbol"] = symbol
-        tick["received_at"] = datetime.now(IST).isoformat()
-        if token in stock_token_to_symbol:
-            builder.process_tick(tick)
-        stamp_ms = tick.get("exchange_timestamp")
-        try:
-            stamp = datetime.fromtimestamp(int(stamp_ms) / 1000.0, tz=IST)
-        except (TypeError, ValueError, OSError, OverflowError):
-            stamp = None
-        key = f"{exchange_type}:{token}"
-        with tick_lock:
-            latest_ticks[key] = tick
-            shared_tick_count += 1
-            if stamp is not None and (last_shared_tick_ist is None or stamp > last_shared_tick_ist):
-                last_shared_tick_ist = stamp
-
-            # Keep one rolling 5-minute observation per front-month index future.
-            # SmartAPI binary prices are in paise; OI is an integer contract count.
-            if symbol in futures_tokens and stamp is not None:
-                try:
-                    price = float(tick.get("last_traded_price")) / 100.0
-                    open_interest = int(tick.get("open_interest"))
-                except (TypeError, ValueError):
-                    price = 0.0
-                    open_interest = -1
-                if price > 0 and open_interest >= 0:
-                    bucket_id = int(stamp.timestamp() // 300)
-                    bucket_start = datetime.fromtimestamp(bucket_id * 300, tz=IST)
-                    observation = {
-                        "symbol": symbol,
-                        "token": token,
-                        "bucket_id": bucket_id,
-                        "bucket_start_ist": bucket_start.isoformat(),
-                        "exchange_timestamp_ms": int(stamp_ms),
-                        "ltp": round(price, 4),
-                        "open_interest": open_interest,
-                        "volume_trade_for_the_day": int(tick.get("volume_trade_for_the_day") or 0),
-                    }
-                    history = futures_history.setdefault(symbol, [])
-                    if history and history[-1].get("bucket_id") == bucket_id and history[-1].get("token") == token:
-                        history[-1] = observation
-                    else:
-                        history.append(observation)
-                        del history[:-3000]
-
-    def persist_shared_ticks(now: datetime) -> None:
-        with tick_lock:
-            snapshot = {
-                "schema_version": 1,
-                "updated_at_ist": now.isoformat(),
-                "sequence": shared_tick_count,
-                "ticks": list(latest_ticks.values()),
-            }
-            futures_snapshot = {
-                label: list(records)
-                for label, records in futures_history.items()
-            }
-        write_json_atomic(SHARED_TICKS_FILE, snapshot)
-        write_json_atomic(
-            SHARED_FUTURES_HISTORY_FILE,
-            {
-                "schema_version": 1,
-                "updated_at_ist": now.isoformat(),
-                "interval_minutes": 5,
-                "contracts": futures_snapshot,
-            },
-        )
-
-    def stream_worker() -> None:
-        """Keep the single shared read-only WebSocket alive across SDK retry exhaustion."""
-        retry_delay = 5
-        while not stop_event.is_set():
-            attempt_started = time.monotonic()
             try:
-                set_status("CONNECTING" if state["reconnect_attempts"] == 0 else "RECONNECTING")
-                run_shared_market_stream(exchange_token_map, receive_tick, set_status)
-                if stop_event.is_set():
-                    break
-                state["error"] = (
-                    "Angel One WebSocket session ended. "
-                    "The runner will attempt a fresh read-only connection."
-                )
-                set_status("DISCONNECTED")
+                with LOG_FILE.open("a", encoding="utf-8") as worker_log:
+                    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
+                    worker = subprocess.Popen(
+                        [sys.executable, str(WORKER)],
+                        cwd=str(ROOT),
+                        stdin=subprocess.DEVNULL,
+                        stdout=worker_log,
+                        stderr=subprocess.STDOUT,
+                        creationflags=flags,
+                    )
+                    log(f"Feed worker started (PID {worker.pid}). Log: {LOG_FILE}")
+                    publish_service_state("RUNNING", restart_count, worker.pid)
+
+                    while True:
+                        exit_code = worker.poll()
+                        if exit_code is not None:
+                            break
+
+                        current_status = read_json(SHARED_STATUS)
+                        touch_connecting_heartbeat()
+                        reason = stale_worker_reason(
+                            current_status,
+                            now_ist(),
+                            worker_started,
+                            time.monotonic(),
+                            worker_started_ist,
+                        )
+                        if reason:
+                            stop_reason = reason
+                            stop_worker(worker, reason)
+                            exit_code = worker.poll()
+                            break
+
+                        publish_service_state("RUNNING", restart_count, worker.pid)
+                        time.sleep(POLL_SECONDS)
+
+            except KeyboardInterrupt:
+                log("Stop requested by operator.")
+                if worker is not None:
+                    stop_worker(worker, "operator requested stop")
+                publish_feed_state("STOPPED", None, restart_count, None)
+                publish_service_state("STOPPED", restart_count, None, "Stopped by operator.")
+                return 0
+
             except Exception as exc:
-                state["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
-                set_status("FAILED")
+                stop_reason = f"Supervisor/worker launch error: {type(exc).__name__}: {str(exc)[:250]}"
+                log(stop_reason)
+                traceback.print_exc()
+                if worker is not None:
+                    stop_worker(worker, "supervisor exception")
 
-            if stop_event.is_set():
-                break
-
-            state["reconnect_attempts"] += 1
-            print(
-                f"WebSocket reconnect attempt {state['reconnect_attempts']} "
-                f"in {retry_delay} seconds.",
-                flush=True,
-            )
-            set_status("RECONNECTING")
-            if stop_event.wait(retry_delay):
-                break
-
-            # After a stable connection, return to a short first retry delay.
-            if time.monotonic() - attempt_started >= 120:
-                retry_delay = 5
+            run_seconds = time.monotonic() - worker_started
+            if run_seconds >= STABLE_RUN_SECONDS:
+                restart_delay = MIN_RESTART_DELAY_SECONDS
             else:
-                retry_delay = min(retry_delay * 2, 60)
+                restart_delay = calculate_restart_delay(restart_delay, run_seconds)
 
-        if not stop_event.is_set():
-            set_status("STOPPED")
+            restart_count += 1
+            if stop_reason is None:
+                stop_reason = f"Feed worker exited with code {exit_code}."
+            detail = f"{stop_reason} Restart {restart_count} in {restart_delay} seconds."
+            log(detail)
+            publish_feed_state("RECONNECTING", detail, restart_count, None)
+            publish_service_state("RESTARTING", restart_count, None, detail)
 
-    worker = Thread(target=stream_worker, name="AngelOneWebSocket", daemon=True)
-    worker.start()
+            if not wait_before_restart(restart_delay, restart_count, detail):
+                log("Stop requested during restart delay.")
+                publish_feed_state("STOPPED", None, restart_count, None)
+                publish_service_state("STOPPED", restart_count, None, "Stopped by operator.")
+                return 0
 
-    print(
-        f"SHARED Angel One feed started: {len(stock_token_map)} mapped NSE EQ instruments "
-        f"out of {universe_size} Nifty Total Market symbols, plus "
-        f"{len(index_tokens)} index/VIX spot instruments and "
-        f"{len(futures_tokens)} front-month index futures; "
-        f"{total_subscriptions} total tokens on ONE WebSocket; "
-        f"unmapped equities: {len(missing)}.",
-        flush=True,
-    )
-    print(
-        "Scheduled live scans: 10:00 AM and 10:30 AM IST. "
-        "All three dashboards consume this shared read-only feed. Automatic reconnect is enabled. "
-        "No order APIs are called. "
-        "Press Ctrl+C to stop.",
-        flush=True,
-    )
-
-    try:
-        while not stop_event.is_set():
-            now = datetime.now(IST)
-            if now.date() != session_date:
-                # Preserve the previous session file before switching to the new date.
-                builder.save_csv(candle_file)
-                session_date = now.date()
-                candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
-                completed_scans.clear()
-                print(
-                    f"New IST date {session_date.isoformat()}; daily scan slots reset.",
-                    flush=True,
-                )
-
-            monotonic_now = time.monotonic()
-            if monotonic_now - last_candle_save >= SAVE_CANDLES_SECONDS:
-                builder.save_csv(candle_file)
-                last_candle_save = monotonic_now
-            persist_shared_ticks(now)
-            health = builder.status(as_of=now)
-            connection = state["connection"]
-            with tick_lock:
-                shared_count = shared_tick_count
-                latest_count = len(latest_ticks)
-                latest_exchange_tick = last_shared_tick_ist
-            if connection == "CONNECTED":
-                # A socket connection without recent exchange ticks is not healthy.
-                if health["status"] == "WAITING_FOR_TICKS":
-                    health["status"] = "WAITING_FOR_TICKS"
-            elif connection == "RECONNECTING":
-                health["status"] = "RECONNECTING"
-            elif connection == "FAILED":
-                health["status"] = "FAILED"
-            elif connection in {"DISCONNECTED", "STOPPED"}:
-                health["status"] = connection
-            elif connection in {"STARTING", "CONNECTING", "AUTHENTICATED"}:
-                health["status"] = "CONNECTING"
-
-            last_tick_age = (
-                (now - latest_exchange_tick).total_seconds()
-                if latest_exchange_tick is not None else None
-            )
-            if connection == "CONNECTED":
-                if last_tick_age is None:
-                    overall_health = "WAITING_FOR_TICKS"
-                elif last_tick_age > 120:
-                    overall_health = "STALE"
-                else:
-                    overall_health = "RECEIVING"
-            elif connection in {"STARTING", "CONNECTING", "AUTHENTICATED"}:
-                overall_health = "CONNECTING"
-            else:
-                overall_health = connection
-
-            status = {
-                **health,
-                "status": overall_health,
-                "equity_status": health["status"],
-                "connection": connection,
-                "error": state["error"],
-                "reconnect_attempts": state["reconnect_attempts"],
-                "updated_at_ist": now.isoformat(),
-                "last_tick_ist": latest_exchange_tick.isoformat() if latest_exchange_tick else None,
-                "tick_count": shared_count,
-                "instruments_with_ticks": latest_count,
-                "expected_instruments": total_subscriptions,
-                "subscribed_instruments": total_subscriptions,
-                "mapped_equity_instruments": len(stock_token_map),
-                "unmapped_symbols": missing,
-                "unmapped_count": len(missing),
-                "universe_size": universe_size,
-                "mapped_instruments": len(stock_token_map),
-                "index_tokens": index_tokens,
-                "futures_tokens": futures_tokens,
-                "futures_history_file": str(SHARED_FUTURES_HISTORY_FILE),
-                "feed_scope": "NIFTY_TOTAL_MARKET_PLUS_NIFTY_BANKNIFTY_SENSEX_INDIA_VIX_AND_INDEX_FUTURES",
-                "shared_feed": True,
-                "shared_feed_dir": str(SHARED_DIR),
-                "candle_file": str(candle_file),
-                "intraday_scans": sorted(completed_scans),
-            }
-            write_json_atomic(status_file, status)
-            write_json_atomic(SHARED_STATUS_FILE, status)
-
-            if now.weekday() < 5:
-                for slot, mode in SCAN_SLOTS.items():
-                    if mode in completed_scans:
-                        continue
-                    hour, minute = (int(part) for part in slot.split(":"))
-                    scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-                    delay = (now - scheduled).total_seconds()
-                    if 0 <= delay <= 180:
-                        run_intraday_scan(
-                            builder,
-                            universe_size,
-                            mode,
-                            state["connection"],
-                            OUTPUT_DIR,
-                        )
-                        completed_scans.add(mode)
-                    elif delay > 180:
-                        print(
-                            f"{mode} skipped: its 3-minute execution window was missed.",
-                            flush=True,
-                        )
-                        completed_scans.add(mode)
-
-            time.sleep(PERSIST_SECONDS)
-    except KeyboardInterrupt:
-        print("Stopping local live feed...", flush=True)
-        stop_event.set()
     finally:
-        stop_event.set()
-        builder.save_csv(candle_file)
-        final_status = builder.status(as_of=datetime.now(IST))
-        final_status.update({
-            "connection": "STOPPED",
-            "status": "STOPPED",
-            "error": state["error"],
-            "reconnect_attempts": state["reconnect_attempts"],
-            "updated_at_ist": datetime.now(IST).isoformat(),
-            "last_tick_ist": last_shared_tick_ist.isoformat() if last_shared_tick_ist else None,
-            "tick_count": shared_tick_count,
-            "instruments_with_ticks": len(latest_ticks),
-            "expected_instruments": total_subscriptions,
-            "subscribed_instruments": total_subscriptions,
-            "mapped_instruments": len(stock_token_map),
-            "index_tokens": index_tokens,
-            "futures_tokens": futures_tokens,
-            "futures_history_file": str(SHARED_FUTURES_HISTORY_FILE),
-            "shared_feed": True,
-            "shared_feed_dir": str(SHARED_DIR),
-            "unmapped_symbols": missing,
-            "unmapped_count": len(missing),
-            "universe_size": universe_size,
-            "mapped_instruments": len(stock_token_map),
-            "candle_file": str(candle_file),
-            "intraday_scans": sorted(completed_scans),
-        })
-        write_json_atomic(status_file, final_status)
-        write_json_atomic(SHARED_STATUS_FILE, final_status)
+        try:
+            publish_service_state("STOPPED", restart_count, None)
+        except Exception:
+            pass
+        lock_handle.close()
 
-    return 0 if state["error"] is None else 1
 
 if __name__ == "__main__":
     raise SystemExit(main())
