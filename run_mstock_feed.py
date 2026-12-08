@@ -9,9 +9,7 @@ from __future__ import annotations
 import csv
 import json
 import os
-import sys
 import time
-import traceback
 from datetime import datetime
 from pathlib import Path
 from threading import Event, Lock, RLock, Thread
@@ -310,9 +308,22 @@ def main() -> int:
         log(f"m.Stock feed status: {value}")
 
     def set_error(message: str) -> None:
+        detail = str(message)
+        if client is not None:
+            secrets = [
+                client.credentials.api_key,
+                client.credentials.username,
+                client.credentials.password,
+                client.credentials.totp_secret,
+                client.session.access_token if client.session else "",
+            ]
+            for secret in secrets:
+                if secret:
+                    detail = detail.replace(secret, "[REDACTED]")
+        detail = detail[:220]
         with state_lock:
-            state["error"] = str(message)[:240]
-        log(f"m.Stock feed error: {str(message)[:240]}")
+            state["error"] = detail
+        log(f"m.Stock feed error: {detail}")
 
     try:
         credentials = MStockTypeACredentials.from_environment()
@@ -369,7 +380,10 @@ def main() -> int:
             with state_lock:
                 state["reconnect_attempts"] += 1
                 last_error = str(state["error"] or "")
-            auth_error = any(word in last_error.lower() for word in ("token", "unauthor", "expired", "authentication"))
+            auth_error = any(
+                word in last_error.lower()
+                for word in ("token", "unauthor", "expired", "authentication", "401")
+            )
             if client.access_token_expired() or auth_error:
                 set_connection("AUTHENTICATING")
                 client.authenticate()
@@ -385,7 +399,6 @@ def main() -> int:
     except Exception as exc:
         set_error(f"{type(exc).__name__}: {str(exc)[:220]}")
         set_connection("FAILED")
-        traceback.print_exc()
         return_code = 1
     else:
         return_code = 0
