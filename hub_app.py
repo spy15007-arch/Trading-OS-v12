@@ -13,6 +13,8 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from market_structure.consumer import read_market_map_status
+
 ROOT = Path(__file__).resolve().parent
 ANGELONE_STATUS_FILE = Path.home() / ".trading_intelligence" / "angelone_shared" / "feed_status.json"
 MSTOCK_STATUS_FILE = Path.home() / ".trading_intelligence" / "mstock_shared" / "feed_status.json"
@@ -293,6 +295,48 @@ def main() -> None:
         "Connection/authentication does not mean live ticks are flowing. Verify connection and last-tick timestamps. "
         "m.Stock credentials must already be configured locally in Trading-OS-v12/.env; never paste API keys, passwords or OTPs into chat."
     )
+
+    st.divider()
+    st.subheader("LOCKED DAILY MARKET STRUCTURE")
+    st.caption(
+        "Read-only pre-open snapshots for NIFTY, BANKNIFTY and SENSEX. "
+        "Missing or invalid maps are never replaced with stale or cross-index data."
+    )
+    map_status = read_market_map_status()
+    map_cols = st.columns(3)
+    for map_col, symbol in zip(map_cols, ("NIFTY", "BANKNIFTY", "SENSEX")):
+        item = map_status[symbol]
+        with map_col:
+            with st.container(border=True):
+                st.markdown(f"**{symbol}**")
+                state = item["status"]
+                if state == "LOCKED":
+                    st.success(f"LOCKED · {item.get('session_date')}")
+                    st.caption(f"Generated: {item.get('generated_at_ist', 'unknown')}")
+                    cpr = item.get("cpr", {})
+                    if cpr:
+                        st.write(
+                            f"CPR Pivot: {cpr.get('pivot', '—')} · "
+                            f"TC: {cpr.get('tc', '—')} · BC: {cpr.get('bc', '—')}"
+                        )
+                    prev = item.get("previous_session", {})
+                    if prev:
+                        st.write(
+                            f"PDH: {prev.get('pdh', '—')} · "
+                            f"PDL: {prev.get('pdl', '—')}"
+                        )
+                    st.caption(
+                        f"Timeframes: {', '.join(item.get('timeframes_used', [])) or 'not listed'} "
+                        f"· Zones: {len(item.get('zones', []))}"
+                    )
+                    if item.get("warnings"):
+                        st.warning(" · ".join(str(x) for x in item["warnings"]))
+                elif state == "MISSING":
+                    st.warning("MAP NOT GENERATED")
+                    st.caption(item.get("message", "No locked map for this session."))
+                else:
+                    st.error("MAP INVALID")
+                    st.caption(item.get("message", "Snapshot validation failed."))
 
     st.divider()
     st.caption(
