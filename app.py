@@ -402,6 +402,11 @@ def render_after_hours_radar_panel() -> None:
         status_running = eod_heartbeat_is_active(eod_status)
         running = process_running or status_running
         state = str(eod_status.get("state", "NOT_RUN")).upper()
+        if state == "RUNNING" and not running:
+            # A stale heartbeat with no owned worker is an interrupted run,
+            # not a live scan. Keep the saved status for diagnostics and allow
+            # a safe restart; the history client will reuse completed caches.
+            state = "INTERRUPTED"
         phase = str(eod_status.get("phase", "READY")).replace("_", " ").title()
 
         st.caption(
@@ -431,7 +436,13 @@ def render_after_hours_radar_panel() -> None:
                 f"Updated: {eod_status.get('updated_at_ist', 'unknown')}"
             )
 
-            if state == "FAILED":
+            if state == "INTERRUPTED":
+                st.warning(
+                    "The previous radar run stopped updating and no active worker was found. "
+                    "Its completed daily histories remain cached; start the radar again to resume "
+                    "without re-downloading histories that are already current."
+                )
+            elif state == "FAILED":
                 st.error(f"After-hours radar failed: {eod_status.get('error', 'See the runner console for details.')}")
             elif state == "INCOMPLETE":
                 st.warning(
