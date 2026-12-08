@@ -2,14 +2,23 @@
 from __future__ import annotations
 
 import json
+import signal
+import subprocess
+import sys
+from datetime import datetime
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
-LIVE_STATUS_FILE = ROOT / "reports" / "angelone_live" / "feed_status.json"
+ANGELONE_STATUS_FILE = Path.home() / ".trading_intelligence" / "angelone_shared" / "feed_status.json"
+MSTOCK_STATUS_FILE = Path.home() / ".trading_intelligence" / "mstock_shared" / "feed_status.json"
+ANGELONE_RUNNER = ROOT / "run_angelone_feed.py"
+MSTOCK_RUNNER = ROOT / "run_mstock_feed.py"
+IST = ZoneInfo("Asia/Kolkata")
 WORKSPACES = [
     {
         "name": "OPTIONS BUYING",
@@ -40,11 +49,44 @@ def app_is_ready(port: int) -> bool:
         return False
 
 
-def load_feed_status() -> dict:
+def load_feed_status(path: Path) -> dict:
     try:
-        return json.loads(LIVE_STATUS_FILE.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
+
+
+def feed_is_active(status: dict, max_age_seconds: int = 25) -> bool:
+    """Only call a provider active while its status heartbeat is fresh."""
+    stamp_text = status.get("updated_at_ist")
+    if not stamp_text or str(status.get("connection", "")).upper() in {"STOPPED", "FAILED"}:
+        return False
+    try:
+        stamp = datetime.fromisoformat(str(stamp_text))
+        if stamp.tzinfo is None:
+            return False
+        age = (datetime.now(stamp.tzinfo) - stamp).total_seconds()
+        return -5 <= age <= max_age_seconds
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def launch_feed(provider: str) -> subprocess.Popen:
+    runner = ANGELONE_RUNNER if provider == "Angel One" else MSTOCK_RUNNER
+    if not runner.is_file():
+        raise FileNotFoundError(f"{provider} feed runner not found: {runner}")
+    flags = 0
+    if sys.platform == "win32":
+        flags = (
+            getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    return subprocess.Popen(
+        [sys.executable, str(runner)],
+        cwd=str(ROOT),
+        creationflags=flags,
+    )
 
 
 def inject_theme() -> None:
@@ -180,32 +222,77 @@ def main() -> None:
                 )
 
     st.divider()
-    st.subheader("ANGEL ONE — SHARED MARKET DATA FEED")
-    feed = load_feed_status()
-    metrics = st.columns(4)
-    connection = str(feed.get("connection", "NOT STARTED")).upper()
-    feed_health = str(feed.get("status", "UNKNOWN")).upper()
-    metrics[0].metric("Connection", connection)
-    metrics[1].metric("Feed health", feed_health)
-    metrics[2].metric("Mapped NSE tokens", int(feed.get("mapped_instruments", feed.get("expected_instruments", 0)) or 0))
-    metrics[3].metric("Ticks received", int(feed.get("tick_count", 0) or 0))
+    st.subheader("BROKER CONNECTION — READ-ONLY MARKET DATA")
+    st.caption(
+        "Select one provider and launch its local connection console. Credentials stay in your "
+        "local ignored .env file; enter any requested OTP only in the broker console."
+    )
 
-    if connection != "CONNECTED" or feed_health != "RECEIVING":
-        st.warning(
-            "The shared feed is not yet confirmed as receiving fresh market ticks. "
-            "Do not treat intraday signals as live until feed health reports RECEIVING."
+    angel_status = load_feed_status(ANGELONE_STATUS_FILE)
+    mstock_status = load_feed_status(MSTOCK_STATUS_FILE)
+    angel_active = feed_is_active(angel_status)
+    mstock_active = feed_is_active(mstock_status)
+    angel_process = st.session_state.get("angelone_feed_process")
+    mstock_process = st.session_state.get("mstock_feed_process")
+    angel_owned = angel_process is not None and angel_process.poll() is None
+    mstock_owned = mstock_process is not None and mstock_process.poll() is None
+    angel_running = angel_active or angel_owned
+    mstock_running = mstock_active or mstock_owned
+
+    provider_col, status_col = st.columns([1.15, 2])
+    with provider_col:
+        provider = st.selectbox("Broker provider", ["Angel One", "m.Stock"], key="broker_provider_choice")
+        st.caption("Only one provider may be launched from this control centre at a time.")
+    with status_col:
+        left, right = st.columns(2)
+        left.metric("Angel One", str(angel_status.get("connection", "NOT STARTED")).upper())
+        right.metric("m.Stock", str(mstock_status.get("connection", "NOT STARTED")).upper())
+
+    other_running = mstock_running if provider == "Angel One" else angel_running
+    selected_running = angel_running if provider == "Angel One" else mstock_running
+    selected_status = angel_status if provider == "Angel One" else mstock_status
+    selected_process = angel_process if provider == "Angel One" else mstock_process
+
+    if angel_running and mstock_running:
+        st.error("Both provider feeds currently appear active. Do not launch another connection. Stop one feed from its owning console first.")
+    elif other_running:
+        st.warning(f"The other provider is already active. Stop it before connecting {provider}.")
+
+    if selected_running:
+        st.success(
+            f"{provider} connection: {str(selected_status.get('connection', 'STARTING')).upper()} · "
+            f"ticks: {int(selected_status.get('tick_count', 0) or 0)} · "
+            f"last tick: {selected_status.get('last_tick_ist', 'not received')}"
         )
-    if feed.get("error"):
-        st.error(str(feed["error"]))
-    if feed:
-        st.caption(
-            f"Last update: {feed.get('updated_at_ist', 'unknown')} · "
-            f"Last tick: {feed.get('last_tick_ist', 'not received')} · "
-            f"Total Market universe: {feed.get('universe_size', 'unknown')} · "
-            f"Unmapped: {feed.get('unmapped_count', 'unknown')}"
-        )
+        if selected_process is not None and selected_process.poll() is None:
+            if st.button(f"DISCONNECT {provider.upper()} · READ ONLY", key="disconnect_selected_broker"):
+                try:
+                    if sys.platform == "win32":
+                        selected_process.send_signal(signal.CTRL_BREAK_EVENT)
+                    else:
+                        selected_process.send_signal(signal.SIGINT)
+                    st.info("Stop request sent. The feed will save its final status and exit.")
+                except Exception as exc:
+                    st.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
+        else:
+            st.caption("This feed is owned by another console/process. Stop it from that original console.")
     else:
-        st.info("Feed status will appear here when the local Angel One equity feed runner has been started.")
+        if st.button(f"CONNECT {provider.upper()} · READ ONLY", type="primary", disabled=other_running, key="connect_selected_broker"):
+            try:
+                started = launch_feed(provider)
+                if provider == "Angel One":
+                    st.session_state["angelone_feed_process"] = started
+                else:
+                    st.session_state["mstock_feed_process"] = started
+                st.success(f"{provider} connection console launched (PID {started.pid}). Complete any broker authentication prompt in that console.")
+            except Exception as exc:
+                st.error(f"Could not launch {provider}: {type(exc).__name__}: {exc}")
+
+    st.markdown("**Broker order placement: DISABLED**")
+    st.caption(
+        "Connection/authentication does not mean live ticks are flowing. Verify connection and last-tick timestamps. "
+        "m.Stock credentials must already be configured locally in Trading-OS-v12/.env; never paste API keys, passwords or OTPs into chat."
+    )
 
     st.divider()
     st.caption(

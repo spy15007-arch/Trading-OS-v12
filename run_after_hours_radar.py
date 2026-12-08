@@ -120,13 +120,38 @@ def classify_scan_status(valid_count: int, coverage: float, core_missing: list[s
     return "PARTIAL"
 
 
+def _pid_is_running(pid: int) -> bool:
+    """Return whether a local process exists; permission denial means it may be alive."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except (ProcessLookupError, OSError):
+        return False
+
+
 def acquire_lock() -> None:
     EOD_DIR.mkdir(parents=True, exist_ok=True)
     if LOCK_FILE.exists():
         age = time.time() - LOCK_FILE.stat().st_mtime
-        if age < 2 * 60 * 60:
+        try:
+            lock_data = json.loads(LOCK_FILE.read_text(encoding="utf-8"))
+            owner_pid = int(lock_data.get("pid", 0))
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            owner_pid = 0
+
+        # A dead owner is definitive evidence of an interrupted run. Reclaim
+        # immediately so cached symbol histories can be resumed without waiting
+        # for the two-hour age-out. A live PID keeps the lock conservatively.
+        if owner_pid and not _pid_is_running(owner_pid):
+            LOCK_FILE.unlink()
+        elif age >= 2 * 60 * 60:
+            LOCK_FILE.unlink()
+        else:
             raise RuntimeError("An after-hours EOD radar run already appears to be active.")
-        LOCK_FILE.unlink()
     with LOCK_FILE.open("x", encoding="utf-8") as handle:
         handle.write(json.dumps({"pid": os.getpid(), "started_at_ist": datetime.now(IST).isoformat()}))
 
