@@ -40,9 +40,9 @@ class MStockAPIError(RuntimeError):
 @dataclass(frozen=True)
 class MStockTypeACredentials:
     api_key: str
-    username: str
-    password: str
-    totp_secret: str = ""
+    username: str = ""
+    password: str = ""
+    auth_mode: str = "SMS"
 
     @classmethod
     def from_environment(
@@ -61,9 +61,13 @@ class MStockTypeACredentials:
             "api_key": os.getenv("MSTOCK_API_KEY", "").strip(),
             "username": os.getenv("MSTOCK_USERNAME", "").strip(),
             "password": os.getenv("MSTOCK_PASSWORD", "").strip(),
-            "totp_secret": os.getenv("MSTOCK_TOTP_SECRET", "").strip(),
+            "auth_mode": os.getenv("MSTOCK_AUTH_MODE", "SMS").strip().upper(),
         }
-        missing = [name for name in ("api_key", "username", "password") if not values[name]]
+        if values["auth_mode"] not in {"SMS", "TOTP"}:
+            raise RuntimeError("MSTOCK_AUTH_MODE must be SMS or TOTP.")
+        missing = ["api_key"] if not values["api_key"] else []
+        if values["auth_mode"] == "SMS":
+            missing.extend(name for name in ("username", "password") if not values[name])
         if missing:
             raise RuntimeError(
                 "Missing local m.Stock Type A configuration: "
@@ -435,20 +439,33 @@ class MStockTypeAClient:
         return token, user_id
 
     def authenticate(self, otp_provider: Callable[[], str] | None = None) -> MStockSession:
-        """Authenticate once for the session; supports SMS OTP or configured TOTP."""
-        if self.credentials.totp_secret:
-            try:
-                import pyotp
-            except ImportError as exc:
-                raise RuntimeError("pyotp is required when MSTOCK_TOTP_SECRET is configured.") from exc
-            otp = pyotp.TOTP(self.credentials.totp_secret).now()
-            payload = self._post_form(
-                "session/verifytotp",
-                {"api_key": self.credentials.api_key, "totp": otp},
-                "TOTP verification",
+        """Authenticate using a current TOTP or SMS OTP; never store a rotating code."""
+        if self.credentials.auth_mode == "TOTP":
+            provider = otp_provider or (
+                lambda: getpass.getpass("Enter current 6-digit m.Stock TOTP (from your authenticator): ")
             )
+            payload = None
+            for attempt in range(3):
+                otp = str(provider()).strip()
+                if len(otp) != 6 or not otp.isdigit():
+                    raise MStockAPIError("Enter the current six-digit TOTP shown by your authenticator.")
+                try:
+                    payload = self._post_form(
+                        "session/verifytotp",
+                        {"api_key": self.credentials.api_key, "totp": otp},
+                        "TOTP verification",
+                    )
+                    break
+                except MStockAPIError as exc:
+                    detail = str(exc).lower()
+                    if attempt == 2 or not any(
+                        word in detail for word in ("incorrect", "invalid", "expired", "totp", "otp")
+                    ):
+                        raise
+                    print("That TOTP was rejected or expired. Enter the latest six-digit code.")
+            if payload is None:
+                raise MStockAPIError("m.Stock TOTP verification did not return a session.")
         else:
-            # The official Type A Python SDK uses these form field names.
             login_payload = self._post_form(
                 "connect/login",
                 {"username": self.credentials.username, "password": self.credentials.password},
