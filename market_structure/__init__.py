@@ -12,3 +12,6 @@ __all__ += [
     "AngelOneIndexHistoryClient", "normalize_index_candles",
     "MarketMapGenerationError", "generate_preopen_market_map",
 ]
+
+from .consumer import read_market_map_status
+__all__ += ["read_market_map_status"]
