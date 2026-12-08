@@ -105,7 +105,13 @@ def _cluster_zones(points: list[dict], tolerance_pct: float) -> list[dict]:
             frames = sorted({p["timeframe"] for p in cluster}, key=lambda x: TIMEFRAME_WEIGHTS.get(x, 0), reverse=True)
             weight = sum(TIMEFRAME_WEIGHTS.get(x, 0) for x in frames)
             touches = len(cluster)
-            score = min(100, 25 + weight * 7 + min(touches, 5) * 5)
+            # Reward independent timeframe agreement, but do not let many swings
+            # from one low timeframe masquerade as broad market confluence.
+            diversity_bonus = max(0, len(frames) - 1) * 8
+            score = min(100, 20 + weight * 4 + min(touches, 5) * 4 + diversity_bonus)
+            has_major_timeframe = bool({"1d", "4h", "1h"}.intersection(frames))
+            strong = len(frames) >= 3 and has_major_timeframe and touches >= 3 and score >= 70
+            moderate = len(frames) >= 2 and has_major_timeframe and touches >= 2 and score >= 48
             zones.append({
                 "kind": kind,
                 "low": round(min(prices), 4),
@@ -114,7 +120,13 @@ def _cluster_zones(points: list[dict], tolerance_pct: float) -> list[dict]:
                 "timeframes": frames,
                 "touches": touches,
                 "evidence_score": score,
-                "evidence_label": "strong confluence" if score >= 75 else "moderate confluence" if score >= 50 else "limited evidence",
+                "evidence_label": "strong confluence" if strong else "moderate confluence" if moderate else "limited evidence",
+                "confidence_basis": {
+                    "timeframe_count": len(frames),
+                    "includes_major_timeframe": has_major_timeframe,
+                    "independent_swing_touches": touches,
+                    "heuristic_not_probability": True,
+                },
                 "status": "ACTIVE",
             })
     return sorted(zones, key=lambda z: z["mid"])
@@ -132,6 +144,15 @@ def _trendlines(points: list[dict]) -> list[dict]:
             if x2 == x1:
                 continue
             slope = (float(last["price"]) - float(first["price"])) / (x2 - x1)
+            # Count additional swing points that independently touch the line.
+            # Two anchors alone define only a candidate, never a confirmed trendline.
+            tolerance = max(abs(float(first["price"])), abs(float(last["price"]))) * 0.003
+            touches = 0
+            for point in selected:
+                x = pd.Timestamp(point["time"]).value
+                projected = float(first["price"]) + slope * (x - x1)
+                if abs(float(point["price"]) - projected) <= tolerance:
+                    touches += 1
             lines.append({
                 "timeframe": timeframe,
                 "kind": "ASCENDING" if slope > 0 else "DESCENDING" if slope < 0 else "FLAT",
@@ -139,7 +160,9 @@ def _trendlines(points: list[dict]) -> list[dict]:
                 "anchor_1": {"time": pd.Timestamp(first["time"]).isoformat(), "price": round(float(first["price"]), 4)},
                 "anchor_2": {"time": pd.Timestamp(last["time"]).isoformat(), "price": round(float(last["price"]), 4)},
                 "slope_per_day": round(slope * 86_400_000_000_000, 6),
-                "confirmed_swings": len(selected),
+                "confirmed_swings": touches,
+                "status": "CONFIRMED_THREE_TOUCH" if touches >= 3 else "CANDIDATE_TWO_ANCHOR",
+                "touch_tolerance_pct": 0.3,
             })
     return lines
 
@@ -199,12 +222,22 @@ def _channels(trendlines: list[dict]) -> list[dict]:
                     continue
                 if lower["kind"] != upper["kind"]:
                     continue
+                if lower.get("status") != "CONFIRMED_THREE_TOUCH" or upper.get("status") != "CONFIRMED_THREE_TOUCH":
+                    continue
+                # Verify the upper boundary stays above the lower boundary at
+                # both shared anchor timestamps; otherwise this is not a channel.
+                lower_a = lower["anchor_1"]
+                upper_a = upper["anchor_1"]
+                lower_b = lower["anchor_2"]
+                upper_b = upper["anchor_2"]
+                if float(upper_a["price"]) <= float(lower_a["price"]) or float(upper_b["price"]) <= float(lower_b["price"]):
+                    continue
                 channels.append({
                     "timeframe": timeframe,
                     "direction": lower["kind"],
                     "lower_boundary": lower,
                     "upper_boundary": upper,
-                    "status": "CANDIDATE_REQUIRES_PRICE_VALIDATION",
+                    "status": "CONFIRMED_PARALLEL_CHANNEL",
                 })
     return channels
 
