@@ -1,8 +1,4 @@
-"""Generate and lock today's NIFTY, BANKNIFTY and SENSEX pre-open maps.
-
-This one-shot task uses the existing local Angel One .env credentials and
-read-only SmartAPI historical candles. It never requests quotes or order APIs.
-"""
+"""Generate and lock today's NIFTY, BANKNIFTY and SENSEX pre-open maps."""
 from __future__ import annotations
 
 import json
@@ -37,7 +33,7 @@ def report(payload: dict) -> None:
         log_dir.mkdir(parents=True, exist_ok=True)
         log_file = log_dir / f"preopen_market_maps_{datetime.now(IST).date().isoformat()}.log"
         with log_file.open("a", encoding="utf-8") as handle:
-            handle.write(rendered + "\\n")
+            handle.write(rendered + "\n")
     except OSError:
         pass
 
@@ -48,25 +44,26 @@ def main() -> int:
         report({"status": "SKIPPED", "reason": "Weekend; no NSE/BSE session."})
         return 0
     if now.hour > 9 or (now.hour == 9 and now.minute >= 15):
-        print(json.dumps({
+        report({
             "status": "SKIPPED",
             "reason": "Pre-open map generation must start before 09:15 IST.",
             "now_ist": now.isoformat(),
-        }))
+        })
         return 2
 
     try:
         instruments = load_instrument_master()
         token_maps = build_index_spot_token_map(instruments)
         api, _, _ = login_read_only()
+        # Leave headroom under SmartAPI's documented historical endpoint limit.
         client = AngelOneIndexHistoryClient(api, min_request_interval_seconds=2.1)
         store = MarketMapStore()
     except Exception as exc:
-        print(json.dumps({
+        report({
             "status": "FAILED",
             "stage": "INITIALIZATION",
             "error": f"{type(exc).__name__}: {exc}",
-        }))
+        })
         return 1
 
     outcomes = {}
@@ -100,14 +97,14 @@ def main() -> int:
             }
 
     failed = [symbol for symbol, item in outcomes.items() if item["status"] == "FAILED"]
-    print(json.dumps({
+    report({
         "status": "FAILED" if failed else "COMPLETE",
         "session_date": now.date().isoformat(),
         "generated_at_ist": now.isoformat(),
         "broker_order_placement": "DISABLED",
         "market_data": "READ_ONLY",
         "results": outcomes,
-    }, indent=2))
+    })
     return 1 if failed else 0
 
 
