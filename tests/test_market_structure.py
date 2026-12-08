@@ -6,7 +6,10 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from market_structure.engine import (\n    _channels, _fibonacci_levels, _trendlines, build_daily_market_map,\n    calculate_cpr, save_daily_market_map,\n)
+from market_structure.engine import (
+    _channels, _fibonacci_levels, _trendlines, build_daily_market_map,
+    calculate_cpr, save_daily_market_map,
+)
 
 
 IST = ZoneInfo("Asia/Kolkata")
