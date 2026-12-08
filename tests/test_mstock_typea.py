@@ -51,6 +51,57 @@ class FakeHTTPSession:
 
 
 class MStockTypeAClientTests(unittest.TestCase):
+
+    def test_totp_authentication_uses_current_mobile_code_without_seed(self):
+        http = FakeHTTPSession([
+            FakeResponse({
+                "status": "success",
+                "data": {"access_token": "test-totp-token", "user_id": "client"},
+            }),
+        ])
+        credentials = MStockTypeACredentials("test-api-key", auth_mode="TOTP")
+        client = MStockTypeAClient(credentials, http_session=http)
+
+        session = client.authenticate(otp_provider=lambda: "123456")
+
+        self.assertEqual(session.access_token, "test-totp-token")
+        self.assertEqual(len(http.calls), 1)
+        self.assertTrue(http.calls[0][1].endswith("/session/verifytotp"))
+        self.assertEqual(http.calls[0][2]["data"], {
+            "api_key": "test-api-key",
+            "totp": "123456",
+        })
+        self.assertNotIn("123456", repr(credentials))
+        self.assertFalse(hasattr(credentials, "totp_secret"))
+
+    def test_totp_authentication_reprompts_after_expired_code(self):
+        http = FakeHTTPSession([
+            FakeResponse({"status": "error", "message": "Invalid TOTP"}, status_code=400),
+            FakeResponse({"status": "success", "data": {"access_token": "fresh-token"}}),
+        ])
+        credentials = MStockTypeACredentials("test-api-key", auth_mode="TOTP")
+        client = MStockTypeAClient(credentials, http_session=http)
+        codes = iter(["111111", "222222"])
+
+        session = client.authenticate(otp_provider=lambda: next(codes))
+
+        self.assertEqual(session.access_token, "fresh-token")
+        self.assertEqual(len(http.calls), 2)
+        self.assertEqual(http.calls[0][2]["data"]["totp"], "111111")
+        self.assertEqual(http.calls[1][2]["data"]["totp"], "222222")
+
+    def test_totp_authentication_rejects_non_six_digit_code_before_request(self):
+        http = FakeHTTPSession([])
+        client = MStockTypeAClient(
+            MStockTypeACredentials("test-api-key", auth_mode="TOTP"),
+            http_session=http,
+        )
+
+        with self.assertRaisesRegex(MStockAPIError, "six-digit"):
+            client.authenticate(otp_provider=lambda: "12AB56")
+
+        self.assertEqual(http.calls, [])
+
     def test_sms_authentication_uses_type_a_login_then_session_token(self):
         http = FakeHTTPSession([
             FakeResponse({"status": "success", "data": {"cid": "client"}}),

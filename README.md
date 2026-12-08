@@ -60,17 +60,19 @@ exposes only authentication, instrument metadata, quotes, historical candles and
 market-data WebSocket streaming. It does not expose order placement, modification
 or cancellation methods.
 
-1. Run python tools/configure_mstock_typea.py from this repository. The helper
-   prompts locally for the API key, username and password. Choose SMS OTP or
-   provide the authenticator seed only when TOTP is enabled for Trading APIs.
-   Credentials stay in the ignored local .env; no access token is written to disk.
-2. Start the independent feed with python run_mstock_feed.py. For SMS OTP,
-   enter the OTP in that feed console. With TOTP configured, authentication is
-   generated locally.
+1. Run `python tools/configure_mstock_typea.py` from this repository. The helper
+   asks for the API key and whether the account uses TOTP. For TOTP, it does not
+   ask for an authenticator seed, username or password. For SMS OTP, it asks for
+   the username and password.
+2. Start the independent feed with `python run_mstock_feed.py`. In TOTP mode,
+   enter the current six-digit code displayed by the mobile authenticator when
+   prompted. The code is used only for that authentication attempt and is never
+   written to `.env`. In SMS mode, enter the SMS OTP when prompted.
 3. The m.Stock feed uses its own instrument master and token map and writes
    provider-specific snapshots and 5-minute candles under
-   %USERPROFILE%\.trading_intelligence\mstock_shared\ and reports\mstock_live\.
-   It does not reuse Angel One instrument tokens or open another Angel One socket.
+   %USERPROFILE%\\.trading_intelligence\\mstock_shared\\ and
+   `reports/mstock_live/`. It does not reuse Angel One instrument tokens or
+   open another Angel One socket.
 4. Stop the m.Stock feed with Ctrl+C in its console. Its API access token
    expires within 12 hours or at midnight, whichever occurs first; restart or
    authenticate again when required.

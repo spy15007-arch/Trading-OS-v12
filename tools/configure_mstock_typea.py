@@ -27,25 +27,31 @@ def main() -> int:
     shutil.copy2(env_file, backup)
 
     print("m.Stock Type A local configuration")
-    print("Credentials are entered here on your computer and are not displayed.")
+    print("Secrets are entered on this computer and are not displayed.")
     api_key = getpass.getpass("m.Stock API key: ").strip()
-    username = getpass.getpass("m.Stock username: ").strip()
-    password = getpass.getpass("m.Stock password: ")
-    if not api_key or not username or not password:
-        raise SystemExit("API key, username and password are required. Existing .env is unchanged.")
+    if not api_key:
+        raise SystemExit("API key is required. Existing .env is unchanged.")
 
-    use_totp = input("Is TOTP enabled for m.Stock Trading APIs? [y/N]: ").strip().lower()
-    totp_secret = ""
-    if use_totp in {"y", "yes"}:
-        totp_secret = getpass.getpass("m.Stock authenticator TOTP secret: ").strip()
-        if not totp_secret:
-            raise SystemExit("TOTP secret is empty. Existing .env is unchanged.")
+    use_totp = input("Is TOTP enabled for m.Stock Trading APIs? [Y/n]: ").strip().lower()
+    if use_totp in {"", "y", "yes"}:
+        auth_mode = "TOTP"
+        username = ""
+        password = ""
+        print("TOTP mode selected. No authenticator seed is needed or stored.")
+        print("The feed will prompt for the current six-digit code at each new session.")
+    else:
+        auth_mode = "SMS"
+        username = getpass.getpass("m.Stock username: ").strip()
+        password = getpass.getpass("m.Stock password: ")
+        if not username or not password:
+            raise SystemExit("Username and password are required for SMS OTP mode.")
 
     values = {
         "MSTOCK_API_KEY": api_key,
+        "MSTOCK_AUTH_MODE": auth_mode,
         "MSTOCK_USERNAME": username,
         "MSTOCK_PASSWORD": password,
-        "MSTOCK_TOTP_SECRET": totp_secret,
+        "MSTOCK_TOTP_SECRET": "",
     }
     for key, value in values.items():
         set_key(str(env_file), key, value, quote_mode="always")
@@ -53,8 +59,8 @@ def main() -> int:
     print("\nm.Stock Type A settings saved locally.")
     print("Backup of the previous .env:")
     print(backup)
-    print("Authentication mode:", "TOTP" if totp_secret else "SMS OTP")
-    print("No access token was saved; the feed creates a short-lived session at startup.")
+    print("Authentication mode:", auth_mode)
+    print("Rotating TOTP codes are never saved. Access tokens remain memory-only.")
     return 0
 
 
