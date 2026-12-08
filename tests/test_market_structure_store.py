@@ -12,9 +12,9 @@ from market_structure.store import (
 IST = ZoneInfo("Asia/Kolkata")
 
 
-def sample_map(day="2026-12-08"):
+def sample_map(day="2026-12-08", underlying="NIFTY"):
     return {
-        "underlying": "NIFTY",
+        "underlying": underlying,
         "schema_version": 1,
         "session_date": day,
         "generated_at_ist": datetime.fromisoformat(day + "T08:55:00+05:30").isoformat(),
@@ -50,7 +50,7 @@ class MarketMapStoreTests(unittest.TestCase):
         with TemporaryDirectory() as root:
             store = MarketMapStore(root)
             for symbol in ("NIFTY", "BANKNIFTY", "SENSEX"):
-                store.save(symbol, sample_map())
+                store.save(symbol, sample_map(underlying=symbol))
                 self.assertEqual(store.load(symbol, "2026-12-08")["session_date"], "2026-12-08")
 
     def test_rejects_vix_and_unknown_underlyings(self):
@@ -65,6 +65,11 @@ class MarketMapStoreTests(unittest.TestCase):
             validate_market_map(bad)
         with self.assertRaises(InvalidMarketMap):
             validate_market_map(sample_map(), "2026-12-09")
+
+    def test_rejects_map_saved_under_another_index_path(self):
+        with TemporaryDirectory() as root:
+            with self.assertRaisesRegex(InvalidMarketMap, "underlying"):
+                MarketMapStore(root).save("BANKNIFTY", sample_map())
 
     def test_rejects_unlocked_or_missing_required_fields(self):
         bad = sample_map()
