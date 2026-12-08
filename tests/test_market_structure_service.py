@@ -79,6 +79,24 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
             self.assertEqual(client.calls, 1)
             self.assertEqual(first["market_map"], second["market_map"])
 
+    def test_concurrent_worker_winner_is_returned_without_overwrite(self):
+        from market_structure.store import MarketMapAlreadyExists
+
+        class WinnerStore(MarketMapStore):
+            def save(self, symbol, market_map):
+                super().save(symbol, market_map)
+                raise MarketMapAlreadyExists("Concurrent worker created the snapshot.")
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = WinnerStore(Path(folder))
+            result = generate_preopen_market_map(
+                FakeHistoryClient(make_frames()), store,
+                symbol="NIFTY", exchange="NSE", token="999",
+                session_date=SESSION, generated_at=GENERATED,
+            )
+            self.assertEqual(result["status"], "ALREADY_LOCKED")
+            self.assertEqual(store.load("NIFTY", SESSION), result["market_map"])
+
     def test_missing_timeframe_fails_closed_without_persisting(self):
         with tempfile.TemporaryDirectory() as folder:
             frames = make_frames()
