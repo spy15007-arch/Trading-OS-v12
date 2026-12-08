@@ -8,7 +8,7 @@ import pandas as pd
 
 from market_structure.engine import build_daily_market_map
 from market_structure.history import AngelOneIndexHistoryClient
-from market_structure.store import MarketMapStore
+from market_structure.store import MarketMapAlreadyExists, MarketMapStore
 
 REQUIRED_TIMEFRAMES = ("1d", "4h", "1h", "20m", "15m", "5m")
 MINIMUM_BARS = {"1d": 20, "4h": 20, "1h": 20, "20m": 20, "15m": 20, "5m": 20}
@@ -59,5 +59,16 @@ def generate_preopen_market_map(
     market_map["underlying"] = str(symbol).strip().upper()
     market_map["data_sources"] = dict(sources)
     market_map["history_bar_counts"] = {name: len(frames[name]) for name in REQUIRED_TIMEFRAMES}
-    path = store.save(symbol, market_map)
+    try:
+        path = store.save(symbol, market_map)
+    except MarketMapAlreadyExists:
+        # Another pre-open worker may have won the atomic create race.
+        winner = store.load(symbol, session_date)
+        if winner is None:
+            raise
+        return {
+            "status": "ALREADY_LOCKED",
+            "market_map": winner,
+            "path": str(store.path_for(symbol, session_date)),
+        }
     return {"status": "LOCKED", "market_map": market_map, "path": str(path)}
