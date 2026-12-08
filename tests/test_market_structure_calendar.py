@@ -1,0 +1,61 @@
+import unittest
+from datetime import date
+
+import pandas as pd
+
+from market_structure.calendar import regular_session_status
+
+
+class FakeCalendar:
+    def __init__(self, schedule):
+        self._schedule = schedule
+
+    def schedule(self, **kwargs):
+        return self._schedule
+
+
+class MarketCalendarTests(unittest.TestCase):
+    def factory_for(self, schedule):
+        return lambda name: FakeCalendar(schedule)
+
+    def test_weekend_skips_without_calendar_lookup(self):
+        result = regular_session_status(
+            "NSE", date(2026, 12, 12),
+            calendar_factory=lambda _: self.fail("weekend should not query calendar"),
+        )
+        self.assertEqual(result["reason"], "WEEKEND")
+
+    def test_exchange_holiday_is_not_a_session(self):
+        result = regular_session_status(
+            "NSE", date(2026, 12, 8),
+            calendar_factory=self.factory_for(pd.DataFrame()),
+        )
+        self.assertEqual(result["reason"], "EXCHANGE_HOLIDAY")
+
+    def test_normal_session_is_accepted(self):
+        schedule = pd.DataFrame([{
+            "market_open": pd.Timestamp("2026-12-08 03:45:00", tz="UTC"),
+            "market_close": pd.Timestamp("2026-12-08 10:00:00", tz="UTC"),
+        }])
+        result = regular_session_status(
+            "NSE", date(2026, 12, 8), calendar_factory=self.factory_for(schedule)
+        )
+        self.assertEqual(result["status"], "REGULAR_SESSION")
+
+    def test_special_hours_fail_closed(self):
+        schedule = pd.DataFrame([{
+            "market_open": pd.Timestamp("2026-12-08 12:30:00", tz="UTC"),
+            "market_close": pd.Timestamp("2026-12-08 14:00:00", tz="UTC"),
+        }])
+        result = regular_session_status(
+            "BSE", date(2026, 12, 8), calendar_factory=self.factory_for(schedule)
+        )
+        self.assertEqual(result["status"], "NON_STANDARD_SESSION")
+
+    def test_unknown_exchange_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            regular_session_status("NFO", date(2026, 12, 8))
+
+
+if __name__ == "__main__":
+    unittest.main()
