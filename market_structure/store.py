@@ -37,7 +37,11 @@ def _validate_symbol(symbol: str) -> str:
     return value
 
 
-def validate_market_map(market_map: dict[str, Any], session_date: date | str | None = None) -> date:
+def validate_market_map(
+    market_map: dict[str, Any],
+    session_date: date | str | None = None,
+    underlying: str | None = None,
+) -> date:
     if not isinstance(market_map, dict):
         raise InvalidMarketMap("Market map must be a JSON object.")
     try:
@@ -50,6 +54,8 @@ def validate_market_map(market_map: dict[str, Any], session_date: date | str | N
     generated = generated.astimezone(IST)
     if generated.date() != day or generated.time() >= time(9, 15):
         raise InvalidMarketMap("Map must be generated on its session date before 09:15 IST.")
+    if underlying is not None and str(market_map.get("underlying", "")).strip().upper() != _validate_symbol(underlying):
+        raise InvalidMarketMap("Map underlying does not match its storage path.")
     if market_map.get("locked_for_session") is not True:
         raise InvalidMarketMap("Only locked-for-session maps may be persisted.")
     if not isinstance(market_map.get("cpr"), dict) or not isinstance(market_map.get("previous_session"), dict):
@@ -76,7 +82,7 @@ class MarketMapStore:
 
     def save(self, symbol: str, market_map: dict[str, Any]) -> Path:
         underlying = _validate_symbol(symbol)
-        day = validate_market_map(market_map)
+        day = validate_market_map(market_map, underlying=underlying)
         destination = self.path_for(underlying, day)
         destination.parent.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -123,7 +129,7 @@ class MarketMapStore:
         ):
             raise InvalidMarketMap("Stored market-map envelope does not match its path.")
         market_map = payload.get("market_map")
-        validate_market_map(market_map, session_date)
+        validate_market_map(market_map, session_date, underlying)
         return market_map
 
     def status(self, symbol: str, session_date: date | str) -> dict[str, Any]:
