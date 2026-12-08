@@ -14,6 +14,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 def sample_map(day="2026-12-08"):
     return {
+        "underlying": "NIFTY",
         "schema_version": 1,
         "session_date": day,
         "generated_at_ist": datetime.fromisoformat(day + "T08:55:00+05:30").isoformat(),
