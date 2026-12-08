@@ -1,6 +1,6 @@
 # Trading OS — Project Continuity Log
 
-Last updated: 2026-12-08 21:52 IST
+Last updated: 2026-12-08 22:00 IST
 
 This file is the durable GitHub project record. Update it whenever a decision changes, a feature is implemented, a test is run, or a milestone is completed.
 
@@ -29,7 +29,7 @@ This file is the durable GitHub project record. Update it whenever a decision ch
 - Purpose: preserve the consolidated requirements and implement the engines incrementally with testable milestones.
 - Initial milestone: requirements baseline and project continuity record — committed on the development branch.
 - Market-structure calculation foundation: CPR, PDH/PDL, PWH/PWL, multi-timeframe swing-zone clustering, trendline candidates, candidate parallel channels, and Fibonacci retracements with validated opposite swing anchors.
-- Current head `0623536445ab7298b57788221053d43fc18b94e9`: both GitHub Actions workflows passed after fixing a malformed test import. `Trading OS v12 Tests`: 137 tests passed; compile check passed. `Trading OS quality checks`: passed.
+- Current head `75b33bb4ade76e6f730a61317ce179f58533f7bb`: both GitHub Actions workflows passed. `Trading OS v12 Tests`: 139 tests passed; Python compile check passed. `Trading OS quality checks`: passed.
 - Next implementation milestones:
   1. Inspect and map current OS code plus the independent buying/selling repositories; identify existing ledgers and avoid duplicating them.
   2. Build/test the daily market-structure calculation service (CPR, PDH/PDL, PWH/PWL, multi-timeframe swing zones, channels/trendlines, Fibonacci validity, daily lock).
@@ -41,7 +41,7 @@ This file is the durable GitHub project record. Update it whenever a decision ch
 
 ## Work status (do not overstate)
 - Requirements baseline: committed on development branch.
-- Market-structure calculation foundation: implemented on development branch; CI passed at current head. Not yet integrated with chart UI or live data.
+- Market-structure calculation foundation: implemented on development branch; CI passed at current head. Zone labels now require multi-timeframe confluence (a large number of swings from one timeframe cannot alone be called strong); trendlines distinguish two-anchor candidates from three-touch confirmations; parallel channels require confirmed boundaries and positive separation over the overlapping time interval. Not yet integrated with chart UI or live data.
 - Complete buying/selling workflows: NOT YET VERIFIED end-to-end.
 - Daily chart overlays and 09:15 locked map: NOT YET VERIFIED implemented.
 - Trailing/reversal automatic paper exits: NOT YET VERIFIED implemented.
@@ -50,4 +50,4 @@ This file is the durable GitHub project record. Update it whenever a decision ch
 
 ## Change log
 - 2026-12-08: Created this continuity log and consolidated requirements from the user's prior decisions.
-- 2026-12-08: Added deterministic market-structure calculation foundation and tests. Fixed malformed test import; current head passes both CI workflows (137 tests and compile checks). No local machine changes were made.
+- 2026-12-08: Added deterministic market-structure calculation foundation and tests. Fixed malformed test import; current head passes both CI workflows (139 tests and compile checks). Tightened confluence scoring, three-touch trendline validation, and channel overlap validation. No local machine changes were made.
