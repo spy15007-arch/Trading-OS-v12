@@ -206,8 +206,18 @@ class AngelOneIndexHistoryClient:
             minutes = durations[timeframe]
             ends = frame.index + pd.to_timedelta(minutes, unit="min")
             # Daily bars are date-labelled by SmartAPI at midnight; prior sessions are complete.
-            complete = [stamp.date() < session_date for stamp in frame.index] if timeframe == "1d" else [
-                end <= local_as_of for end in ends
-            ]
+            if timeframe == "1d":
+                complete = [stamp.date() < session_date for stamp in frame.index]
+            else:
+                # Reject partial final-session aggregates (e.g. 4h/20m bars
+                # whose nominal interval would extend beyond 15:30 IST).
+                close_times = [
+                    pd.Timestamp.combine(stamp.date(), clock_time(15, 30)).tz_localize(IST)
+                    for stamp in frame.index
+                ]
+                complete = [
+                    end <= local_as_of and end <= close_at
+                    for end, close_at in zip(ends, close_times)
+                ]
             native_frames[timeframe] = frame.loc[complete]
         return native_frames, sources
