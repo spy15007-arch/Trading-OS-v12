@@ -21,7 +21,9 @@ def main() -> int:
             env_file.write_text("# Local credentials; do not commit this file.\n", encoding="utf-8")
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup = env_file.with_name(f".env.backup-mstock-{stamp}")
+    backup_dir = Path.home() / "TradingOS-Preserved" / f"mStock-TypeA-{stamp}"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup = backup_dir / ".env"
     shutil.copy2(env_file, backup)
 
     print("m.Stock Type A local configuration")
