@@ -6,6 +6,7 @@ read-only SmartAPI historical candles. It never requests quotes or order APIs.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -28,10 +29,23 @@ IST = ZoneInfo("Asia/Kolkata")
 INDEX_EXCHANGES = {"NIFTY": (1, "NSE"), "BANKNIFTY": (1, "NSE"), "SENSEX": (3, "BSE")}
 
 
+def report(payload: dict) -> None:
+    rendered = json.dumps(payload, indent=2)
+    print(rendered)
+    log_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TradingOS" / "logs"
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_file = log_dir / f"preopen_market_maps_{datetime.now(IST).date().isoformat()}.log"
+        with log_file.open("a", encoding="utf-8") as handle:
+            handle.write(rendered + "\\n")
+    except OSError:
+        pass
+
+
 def main() -> int:
     now = datetime.now(IST)
     if now.weekday() >= 5:
-        print(json.dumps({"status": "SKIPPED", "reason": "Weekend; no NSE/BSE session."}))
+        report({"status": "SKIPPED", "reason": "Weekend; no NSE/BSE session."})
         return 0
     if now.hour > 9 or (now.hour == 9 and now.minute >= 15):
         print(json.dumps({
