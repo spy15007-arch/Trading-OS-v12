@@ -69,8 +69,8 @@ class MStockTypeAClientTests(unittest.TestCase):
         self.assertEqual(len(http.calls), 2)
         self.assertTrue(http.calls[0][1].endswith("/connect/login"))
         self.assertEqual(http.calls[0][2]["data"], {
-            "Username": "test-user",
-            "Password": "test-password",
+            "username": "test-user",
+            "password": "test-password",
         })
         self.assertTrue(http.calls[1][1].endswith("/session/token"))
         self.assertEqual(http.calls[1][2]["data"], {
