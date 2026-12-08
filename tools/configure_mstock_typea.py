@@ -29,7 +29,7 @@ def main() -> int:
     print("m.Stock Type A local configuration")
     print("Credentials are entered here on your computer and are not displayed.")
     api_key = getpass.getpass("m.Stock API key: ").strip()
-    username = input("m.Stock username: ").strip()
+    username = getpass.getpass("m.Stock username: ").strip()
     password = getpass.getpass("m.Stock password: ")
     if not api_key or not username or not password:
         raise SystemExit("API key, username and password are required. Existing .env is unchanged.")
