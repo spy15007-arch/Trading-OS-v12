@@ -92,3 +92,10 @@ These items were recovered from earlier ChatGPT project conversations and must b
 - Current review action: reconcile these recovered requirements with docs/CONSOLIDATED_ENGINE_REQUIREMENTS.md, inspect current branch implementations and tests, then add missing acceptance tests. Do not mark any recovered feature complete solely because an earlier assistant said it was implemented.
 
 - 2026-12-08 (Chat 39 clarification): User explicitly corrected Telegram scope: Telegram notifications apply to stock/equity scanning ONLY, not options buying or options selling. This supersedes any broader interpretation of Telegram alert configuration.
+
+## Chart layout decision — 2026-12-08 (Chat 39)
+- User preference: chart must look neat, simple and uncluttered. Do not overload it with indicators, panels or simultaneous charts.
+- Keep the six core market-structure timeframes (1D, 4H, 1H, 20m, 15m, 5m) as the analytical foundation. Add an optional 1-minute view in the same chart workspace for finer entry timing; it is supplementary and must never replace or override the six-timeframe structure analysis.
+- Preferred layout: one large primary chart with a simple timeframe selector; a compact six-timeframe structure/confluence summary; only a small, curated set of visible overlays/panes by default. Advanced indicators and options context should be available on demand/collapsible rather than all shown at once.
+- Avoid a mandatory six- or seven-chart grid. Keep stock scanner, options buying and options selling workspaces logically separate while reusing a consistent clean chart design.
+- Any chart handoff/overlay automation remains subject to verified broker chart capabilities. The Trading OS canonical market map and analysis must remain available independently of chart UI.
