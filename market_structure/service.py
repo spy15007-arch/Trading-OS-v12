@@ -1,0 +1,63 @@
+"""Pre-open orchestration for immutable per-index daily market maps."""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any
+
+import pandas as pd
+
+from market_structure.engine import build_daily_market_map
+from market_structure.history import AngelOneIndexHistoryClient
+from market_structure.store import MarketMapStore
+
+REQUIRED_TIMEFRAMES = ("1d", "4h", "1h", "20m", "15m", "5m")
+MINIMUM_BARS = {"1d": 20, "4h": 20, "1h": 20, "20m": 20, "15m": 20, "5m": 20}
+
+
+class MarketMapGenerationError(RuntimeError):
+    """Raised when reliable pre-open inputs are not available."""
+
+
+def generate_preopen_market_map(
+    client: AngelOneIndexHistoryClient,
+    store: MarketMapStore,
+    *,
+    symbol: str,
+    exchange: str,
+    token: str,
+    session_date: date,
+    generated_at: datetime,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """Fetch, validate, calculate and immutably persist one index's daily map.
+
+    Failure is explicit: incomplete or insufficient history never creates a
+    partial-looking locked map. A previously stored map is returned unchanged.
+    """
+    existing = store.load(symbol, session_date)
+    if existing is not None:
+        return {"status": "ALREADY_LOCKED", "market_map": existing, "path": str(store.path_for(symbol, session_date))}
+
+    frames, sources = client.fetch_timeframes(
+        symbol, exchange, token, session_date=session_date,
+        as_of=generated_at, force_refresh=force_refresh,
+    )
+    missing = [name for name in REQUIRED_TIMEFRAMES if name not in frames or frames[name] is None or frames[name].empty]
+    insufficient = {
+        name: len(frames[name]) for name in REQUIRED_TIMEFRAMES
+        if name in frames and frames[name] is not None and len(frames[name]) < MINIMUM_BARS[name]
+    }
+    if missing or insufficient:
+        details = []
+        if missing:
+            details.append("missing timeframes: " + ", ".join(missing))
+        if insufficient:
+            details.append("insufficient bars: " + ", ".join(f"{k}={v}" for k, v in insufficient.items()))
+        raise MarketMapGenerationError("Pre-open map unavailable; " + "; ".join(details))
+
+    market_map = build_daily_market_map(frames, session_date, generated_at)
+    market_map["underlying"] = str(symbol).strip().upper()
+    market_map["data_sources"] = dict(sources)
+    market_map["history_bar_counts"] = {name: len(frames[name]) for name in REQUIRED_TIMEFRAMES}
+    path = store.save(symbol, market_map)
+    return {"status": "LOCKED", "market_map": market_map, "path": str(path)}
