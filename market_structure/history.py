@@ -60,12 +60,22 @@ def normalize_index_candles(rows: Any) -> pd.DataFrame:
 def _resample(frame: pd.DataFrame, rule: str) -> pd.DataFrame:
     if frame.empty:
         return pd.DataFrame(columns=list(OHLCV), index=pd.DatetimeIndex([], tz=IST))
-    # Exchange sessions begin at 09:15. Offset keeps aggregate boundaries aligned.
-    result = frame.resample(rule, origin="start_day", offset="15min", label="left", closed="left").agg(
-        {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
-    )
-    result = result.dropna(subset=["Open", "High", "Low", "Close"])
-    return result.loc[:, list(OHLCV)]
+    # Resample each exchange session independently. A single continuous resample
+    # can otherwise carry a bucket across the overnight gap and combine two days.
+    sessions = []
+    for _, session in frame.groupby(frame.index.date, sort=True):
+        result = session.resample(
+            rule, origin="start_day", offset="15min", label="left", closed="left"
+        ).agg({
+            "Open": "first", "High": "max", "Low": "min",
+            "Close": "last", "Volume": "sum",
+        })
+        result = result.dropna(subset=["Open", "High", "Low", "Close"])
+        if not result.empty:
+            sessions.append(result.loc[:, list(OHLCV)])
+    if not sessions:
+        return pd.DataFrame(columns=list(OHLCV), index=pd.DatetimeIndex([], tz=IST))
+    return pd.concat(sessions).sort_index()
 
 
 class AngelOneIndexHistoryClient:
