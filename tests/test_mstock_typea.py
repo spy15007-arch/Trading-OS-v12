@@ -74,6 +74,24 @@ class MStockTypeAClientTests(unittest.TestCase):
         self.assertNotIn("123456", repr(credentials))
         self.assertFalse(hasattr(credentials, "totp_secret"))
 
+    def test_totp_authentication_does_not_retry_api_key_403(self):
+        http = FakeHTTPSession([
+            FakeResponse({
+                "status": "error",
+                "message": "Request rejected",
+                "error_type": "APIKeyException",
+            }, status_code=403),
+        ])
+        credentials = MStockTypeACredentials("test-api-key", auth_mode="TOTP")
+        client = MStockTypeAClient(credentials, http_session=http)
+        codes = iter(["123456", "654321"])
+
+        with self.assertRaisesRegex(MStockAPIError, "rejected the API key"):
+            client.authenticate(otp_provider=lambda: next(codes))
+
+        self.assertEqual(len(http.calls), 1)
+        self.assertEqual(http.calls[0][2]["data"]["totp"], "123456")
+
     def test_totp_authentication_reprompts_after_expired_code(self):
         http = FakeHTTPSession([
             FakeResponse({"status": "error", "message": "Invalid TOTP"}, status_code=400),

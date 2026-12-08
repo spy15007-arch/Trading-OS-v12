@@ -99,6 +99,12 @@ def _api_payload(response: requests.Response, context: str) -> dict[str, Any]:
     if response.status_code >= 400 or status in {"error", "false", "failed"}:
         message = str(payload.get("message") or payload.get("error") or "Request rejected")
         error_type = str(payload.get("error_type") or payload.get("errorcode") or "")
+        if error_type.lower() == "apikeyexception" or response.status_code == 403:
+            raise MStockAPIError(
+                "m.Stock rejected the API key (HTTP 403, APIKeyException). "
+                "The key may be invalid or expired, or the Trading API subscription may be suspended. "
+                "Check the API key status in the m.Stock Trading APIs portal."
+            )
         raise MStockAPIError(
             f"m.Stock {context} failed (HTTP {response.status_code}"
             + (f", {error_type}" if error_type else "")
@@ -458,9 +464,19 @@ class MStockTypeAClient:
                     break
                 except MStockAPIError as exc:
                     detail = str(exc).lower()
-                    if attempt == 2 or not any(
-                        word in detail for word in ("incorrect", "invalid", "expired", "totp", "otp")
-                    ):
+                    retryable_bad_totp = (
+                        "http 400" in detail
+                        and any(
+                            phrase in detail
+                            for phrase in (
+                                "please enter correct totp",
+                                "incorrect totp",
+                                "invalid totp",
+                                "expired totp",
+                            )
+                        )
+                    )
+                    if attempt == 2 or not retryable_bad_totp:
                         raise
                     print("That TOTP was rejected or expired. Enter the latest six-digit code.")
             if payload is None:
