@@ -85,7 +85,6 @@ def launch_feed(provider: str) -> subprocess.Popen:
     return subprocess.Popen(
         [sys.executable, str(runner)],
         cwd=str(ROOT),
-        stdin=subprocess.DEVNULL,
         creationflags=flags,
     )
 
