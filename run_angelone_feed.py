@@ -15,7 +15,6 @@ import time
 import traceback
 from datetime import datetime, time as clock_time
 from pathlib import Path
-from threading import Lock
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
@@ -111,6 +110,7 @@ def stale_worker_reason(
     now: datetime,
     worker_started_monotonic: float,
     monotonic_now: float,
+    worker_started_at: datetime,
 ) -> str | None:
     """Return a reason to recycle a stuck worker; never apply tick rules off-session."""
     if not is_cash_market_session(now):
@@ -125,14 +125,14 @@ def stale_worker_reason(
                 if stamp.tzinfo is None:
                     stamp = stamp.replace(tzinfo=IST)
                 stamp = stamp.astimezone(IST)
-                if stamp.date() == now.astimezone(IST).date():
-                    age = (now.astimezone(IST) - stamp).total_seconds()
+                current_now = now.astimezone(IST)
+                worker_start = worker_started_at.astimezone(IST)
+                if stamp.date() == current_now.date() and stamp >= worker_start:
+                    age = (current_now - stamp).total_seconds()
                     if age > STALE_TICK_SECONDS:
                         return f"No exchange ticks for {int(age)} seconds during NSE cash hours."
             except (TypeError, ValueError, OverflowError):
                 pass
-        elif monotonic_now - worker_started_monotonic > INITIAL_STARTUP_GRACE_SECONDS:
-            return "WebSocket reports CONNECTED but no first exchange tick arrived within startup grace."
 
     heartbeat_text = status.get("updated_at_ist")
     if heartbeat_text:
@@ -186,6 +186,18 @@ def publish_service_state(state: str, restart_count: int, worker_pid: int | None
     })
 
 
+def touch_connecting_heartbeat() -> None:
+    """Keep startup/retry visible while the supervisor is waiting for the worker."""
+    stamp = now_ist().isoformat()
+    for path in (SHARED_STATUS, LOCAL_STATUS):
+        payload = read_json(path)
+        connection = str(payload.get("connection", "")).upper()
+        if connection in {"STARTING", "CONNECTING", "AUTHENTICATED", "RECONNECTING"}:
+            payload["updated_at_ist"] = stamp
+            payload["supervisor_pid"] = os.getpid()
+            write_json_atomic(path, payload)
+
+
 def stop_worker(worker: subprocess.Popen, reason: str) -> None:
     if worker.poll() is not None:
         return
@@ -210,13 +222,15 @@ def stop_worker(worker: subprocess.Popen, reason: str) -> None:
             pass
 
 
-def wait_before_restart(seconds: int) -> bool:
-    """Return False when Ctrl+C/Ctrl+Break requests a clean supervisor stop."""
+def wait_before_restart(seconds: int, restart_count: int, detail: str) -> bool:
+    """Keep the dashboard heartbeat current during backoff and allow a clean stop."""
     for _ in range(max(0, seconds)):
         try:
             time.sleep(1)
         except KeyboardInterrupt:
             return False
+        publish_feed_state("RECONNECTING", detail, restart_count, None)
+        publish_service_state("RESTARTING", restart_count, None, detail)
     return True
 
 
@@ -268,11 +282,13 @@ def main() -> int:
                             break
 
                         current_status = read_json(SHARED_STATUS)
+                        touch_connecting_heartbeat()
                         reason = stale_worker_reason(
                             current_status,
                             now_ist(),
                             worker_started,
                             time.monotonic(),
+                            worker_started_ist,
                         )
                         if reason:
                             stop_reason = reason
@@ -312,7 +328,7 @@ def main() -> int:
             publish_feed_state("RECONNECTING", detail, restart_count, None)
             publish_service_state("RESTARTING", restart_count, None, detail)
 
-            if not wait_before_restart(restart_delay):
+            if not wait_before_restart(restart_delay, restart_count, detail):
                 log("Stop requested during restart delay.")
                 publish_feed_state("STOPPED", None, restart_count, None)
                 publish_service_state("STOPPED", restart_count, None, "Stopped by operator.")
