@@ -314,7 +314,6 @@ def main() -> int:
                 client.credentials.api_key,
                 client.credentials.username,
                 client.credentials.password,
-                client.credentials.totp_secret,
                 client.session.access_token if client.session else "",
             ]
             for secret in secrets:
