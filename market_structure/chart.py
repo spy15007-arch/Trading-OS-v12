@@ -1,0 +1,151 @@
+"""Plotly renderer for the fixed daily market map and live OHLC candles.
+
+The renderer is data-source agnostic: callers must pass validated candles and
+a previously generated, session-locked market map. It never fetches prices or
+recalculates levels.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import pandas as pd
+import plotly.graph_objects as go
+
+
+def build_market_structure_figure(
+    candles: pd.DataFrame,
+    market_map: dict[str, Any],
+    *,
+    title: str = "Index market structure",
+    ema_columns: tuple[str, ...] = ("EMA_9", "EMA_21"),
+) -> go.Figure:
+    """Render candles with fixed CPR, S/R zones, trendlines, channels and Fib levels."""
+    if candles is None or candles.empty:
+        raise ValueError("At least one validated OHLC candle is required")
+    required = {"Open", "High", "Low", "Close"}
+    missing = required.difference(candles.columns)
+    if missing:
+        raise ValueError("Candles missing required columns: " + ", ".join(sorted(missing)))
+    if not isinstance(candles.index, pd.DatetimeIndex):
+        raise ValueError("Candles must use a DatetimeIndex")
+    if not market_map or not market_map.get("locked_for_session"):
+        raise ValueError("A locked daily market map is required")
+    if not market_map.get("session_date"):
+        raise ValueError("Market map is missing its session date")
+
+    frame = candles.sort_index().copy()
+    figure = go.Figure()
+    figure.add_trace(go.Candlestick(
+        x=frame.index, open=frame["Open"], high=frame["High"],
+        low=frame["Low"], close=frame["Close"], name="Price",
+    ))
+    x_start, x_end = frame.index[0], frame.index[-1]
+
+    # Fixed support/resistance zones are shaded blocks, not moving lines.
+    for zone in market_map.get("zones", []):
+        is_support = zone.get("kind") == "SUPPORT"
+        color = "rgba(34,197,94,0.13)" if is_support else "rgba(239,68,68,0.13)"
+        figure.add_shape(
+            type="rect", xref="x", yref="y", x0=x_start, x1=x_end,
+            y0=float(zone["low"]), y1=float(zone["high"]),
+            line={"width": 0}, fillcolor=color, layer="below",
+        )
+        figure.add_annotation(
+            x=x_end, y=float(zone["mid"]), xref="x", yref="y",
+            text=f'{zone.get("kind", "ZONE")} · {zone.get("evidence_label", "unrated")}',
+            showarrow=False, xanchor="right", yanchor="bottom",
+            font={"size": 9},
+        )
+
+    # CPR and previous period reference levels are immutable for the session.
+    cpr = market_map.get("cpr", {})
+    for key, label, dash in (
+        ("pivot", "CPR Pivot", "solid"),
+        ("tc", "CPR TC", "dash"),
+        ("bc", "CPR BC", "dash"),
+    ):
+        if cpr.get(key) is not None:
+            figure.add_hline(y=float(cpr[key]), line_dash=dash, line_width=1,
+                             annotation_text=label, annotation_position="right")
+    references = (
+        (market_map.get("previous_session", {}), "pdh", "PDH"),
+        (market_map.get("previous_session", {}), "pdl", "PDL"),
+        (market_map.get("previous_week", {}), "pwh", "PWH"),
+        (market_map.get("previous_week", {}), "pwl", "PWL"),
+    )
+    for source, key, label in references:
+        if source.get(key) is not None:
+            figure.add_hline(y=float(source[key]), line_dash="dot", line_width=1,
+                             annotation_text=label, annotation_position="left")
+
+    # Trendlines are displayed with their actual confirmed/candidate status.
+    for line in market_map.get("trendlines", []):
+        a, b = line.get("anchor_1", {}), line.get("anchor_2", {})
+        if not a.get("time") or not b.get("time"):
+            continue
+        status = line.get("status", "CANDIDATE")
+        figure.add_trace(go.Scatter(
+            x=[pd.Timestamp(a["time"]), pd.Timestamp(b["time"])],
+            y=[float(a["price"]), float(b["price"])],
+            mode="lines", name=f'{line.get("timeframe", "")} {line.get("role", "")} {status}',
+            line={"dash": "solid" if status == "CONFIRMED_THREE_TOUCH" else "dash", "width": 1.5},
+            hovertemplate="%{x}<br>%{y:.2f}<extra>%{fullData.name}</extra>",
+        ))
+
+    # Candidate/confirmed channel boundaries reuse the trendline anchor data.
+    for channel in market_map.get("channels", []):
+        for boundary_name in ("lower_boundary", "upper_boundary"):
+            line = channel.get(boundary_name, {})
+            a, b = line.get("anchor_1", {}), line.get("anchor_2", {})
+            if a.get("time") and b.get("time"):
+                figure.add_trace(go.Scatter(
+                    x=[pd.Timestamp(a["time"]), pd.Timestamp(b["time"])],
+                    y=[float(a["price"]), float(b["price"])],
+                    mode="lines", name=f'{channel.get("timeframe", "")} channel {boundary_name}',
+                    line={"width": 2},
+                ))
+
+    for fib in market_map.get("fibonacci", []):
+        for level in fib.get("retracements", []):
+            price = float(level["price"])
+            figure.add_hline(
+                y=price, line_dash="dash", line_width=1,
+                annotation_text=f'Fib {float(level["ratio"]):.3f}',
+                annotation_position="right",
+            )
+
+    # Swing markers are useful visual anchors; they do not imply a signal.
+    swings = market_map.get("swing_points", [])
+    if swings:
+        valid = [p for p in swings if p.get("time") and p.get("price") is not None]
+        if valid:
+            figure.add_trace(go.Scatter(
+                x=[pd.Timestamp(p["time"]) for p in valid],
+                y=[float(p["price"]) for p in valid],
+                mode="markers",
+                name="Confirmed swing points",
+                marker={"symbol": "diamond", "size": 7},
+                customdata=[[p.get("timeframe", ""), p.get("kind", "")] for p in valid],
+                hovertemplate="%{x}<br>%{y:.2f}<br>%{customdata[0]} %{customdata[1]}<extra></extra>",
+            ))
+
+    # Live EMA overlays are optional and never alter the fixed map.
+    for column in ema_columns:
+        if column in frame.columns:
+            figure.add_trace(go.Scatter(
+                x=frame.index, y=frame[column], mode="lines", name=column,
+                line={"width": 1.2},
+            ))
+
+    figure.update_layout(
+        title=f"{title} · map {market_map['session_date']} (locked)",
+        xaxis_title="Time",
+        yaxis_title="Index price",
+        template="plotly_dark",
+        height=760,
+        hovermode="x unified",
+        xaxis_rangeslider_visible=False,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
+        margin={"l": 45, "r": 45, "t": 95, "b": 45},
+    )
+    return figure
