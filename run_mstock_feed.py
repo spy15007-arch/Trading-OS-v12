@@ -141,7 +141,8 @@ def build_subscriptions(rows: list[dict[str, str]]):
             "the feed will not start with insufficient coverage."
         )
 
-    token_to_symbol = {token: symbol for symbol, token in equity_map.items()}
+    equity_tokens = {token: symbol for symbol, token in equity_map.items()}
+    token_to_symbol = dict(equity_tokens)
     index_tokens = build_index_spot_tokens(rows)
     futures_tokens = build_index_futures_tokens(rows, as_of=now_ist().date())
     for label, token in index_tokens.items():
@@ -161,8 +162,7 @@ def build_subscriptions(rows: list[dict[str, str]]):
     )
     if missing:
         log(f"Excluded {len(missing)} unmapped equity symbols; examples: {', '.join(missing[:8])}")
-    return token_to_symbol, {token: equity_map[symbol] for token, symbol in token_to_symbol.items()
-                              if symbol in equity_map.values()}, missing, index_tokens, futures_tokens, len(universe)
+    return token_to_symbol, equity_tokens, missing, index_tokens, futures_tokens, len(universe)
 
 
 def main() -> int:
