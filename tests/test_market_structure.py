@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from market_structure.engine import build_daily_market_map, calculate_cpr, save_daily_market_map
+from market_structure.engine import (\n    _channels, _fibonacci_levels, _trendlines, build_daily_market_map,\n    calculate_cpr, save_daily_market_map,\n)
 
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -70,6 +70,37 @@ class MarketStructureTests(unittest.TestCase):
             save_daily_market_map(result, path)
             with self.assertRaises(FileExistsError):
                 save_daily_market_map(result, path)
+
+    def test_fibonacci_requires_ordered_opposite_swing_anchors(self):
+        points = [
+            {"kind": "SUPPORT", "price": 100.0, "time": pd.Timestamp("2026-12-01", tz=IST), "timeframe": "1d"},
+            {"kind": "RESISTANCE", "price": 120.0, "time": pd.Timestamp("2026-12-04", tz=IST), "timeframe": "1d"},
+        ]
+        result = _fibonacci_levels(points)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["direction"], "UP")
+        levels = {item["ratio"]: item["price"] for item in result[0]["retracements"]}
+        self.assertEqual(levels[0.5], 110.0)
+        self.assertEqual(levels[0.618], 107.64)
+
+    def test_fibonacci_does_not_invent_levels_without_opposite_swings(self):
+        points = [
+            {"kind": "SUPPORT", "price": 100.0, "time": pd.Timestamp("2026-12-01", tz=IST), "timeframe": "1d"},
+            {"kind": "SUPPORT", "price": 102.0, "time": pd.Timestamp("2026-12-04", tz=IST), "timeframe": "1d"},
+        ]
+        self.assertEqual(_fibonacci_levels(points), [])
+
+    def test_channel_is_only_a_candidate_when_boundaries_are_parallel(self):
+        points = [
+            {"kind": "SUPPORT", "price": 100, "time": pd.Timestamp("2026-12-01", tz=IST), "timeframe": "1d"},
+            {"kind": "SUPPORT", "price": 110, "time": pd.Timestamp("2026-12-11", tz=IST), "timeframe": "1d"},
+            {"kind": "RESISTANCE", "price": 120, "time": pd.Timestamp("2026-12-01", tz=IST), "timeframe": "1d"},
+            {"kind": "RESISTANCE", "price": 130, "time": pd.Timestamp("2026-12-11", tz=IST), "timeframe": "1d"},
+        ]
+        channels = _channels(_trendlines(points))
+        self.assertEqual(len(channels), 1)
+        self.assertEqual(channels[0]["direction"], "ASCENDING")
+        self.assertEqual(channels[0]["status"], "CANDIDATE_REQUIRES_PRICE_VALIDATION")
 
 
 if __name__ == "__main__":
