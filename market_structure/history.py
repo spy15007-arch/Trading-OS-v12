@@ -1,0 +1,213 @@
+"""Read-only Angel One historical index candles for the daily market-structure map.
+
+Native SmartAPI intervals are fetched only for supported index tokens. The
+20-minute and 4-hour frames are derived from validated 5-minute and 1-hour
+bars respectively; no synthetic live bars are created.
+"""
+from __future__ import annotations
+
+import re
+import time
+from datetime import date, datetime, timedelta, time as clock_time
+from pathlib import Path
+from typing import Any, Callable
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+IST = ZoneInfo("Asia/Kolkata")
+OHLCV = ("Open", "High", "Low", "Close", "Volume")
+SUPPORTED_INDEXES = frozenset({"NIFTY", "BANKNIFTY", "SENSEX"})
+# SmartAPI native interval -> timeframe and expected bar duration.
+NATIVE = {
+    "1d": ("ONE_DAY", 1440, 730),
+    "1h": ("ONE_HOUR", 60, 365),
+    "15m": ("FIFTEEN_MINUTE", 15, 100),
+    "5m": ("FIVE_MINUTE", 5, 100),
+}
+
+
+def normalize_index_candles(rows: Any) -> pd.DataFrame:
+    """Normalize SmartAPI candle rows while preserving IST intraday timestamps."""
+    if not isinstance(rows, list) or not rows:
+        return pd.DataFrame(columns=list(OHLCV))
+    frame = pd.DataFrame(rows)
+    if frame.shape[1] < 6:
+        return pd.DataFrame(columns=list(OHLCV))
+    frame = frame.iloc[:, :6].copy()
+    frame.columns = ["Timestamp", *OHLCV]
+    stamps = pd.to_datetime(frame.pop("Timestamp"), errors="coerce")
+    if stamps.dt.tz is None:
+        stamps = stamps.dt.tz_localize(IST, ambiguous="NaT", nonexistent="NaT")
+    else:
+        stamps = stamps.dt.tz_convert(IST)
+    frame.index = pd.DatetimeIndex(stamps, name="Datetime")
+    frame = frame.loc[frame.index.notna()]
+    for column in OHLCV:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    frame = frame.replace([float("inf"), float("-inf")], float("nan"))
+    frame = frame.dropna(subset=list(OHLCV))
+    valid = (
+        (frame[list(OHLCV[:4])] > 0).all(axis=1)
+        & (frame["Volume"] >= 0)
+        & (frame["High"] >= frame[["Open", "Close", "Low"]].max(axis=1))
+        & (frame["Low"] <= frame[["Open", "Close", "High"]].min(axis=1))
+    )
+    frame = frame.loc[valid].sort_index()
+    return frame.loc[~frame.index.duplicated(keep="last"), list(OHLCV)]
+
+
+def _resample(frame: pd.DataFrame, rule: str) -> pd.DataFrame:
+    if frame.empty:
+        return pd.DataFrame(columns=list(OHLCV), index=pd.DatetimeIndex([], tz=IST))
+    # Exchange sessions begin at 09:15. Offset keeps aggregate boundaries aligned.
+    result = frame.resample(rule, origin="start_day", offset="15min", label="left", closed="left").agg(
+        {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+    )
+    result = result.dropna(subset=["Open", "High", "Low", "Close"])
+    return result.loc[:, list(OHLCV)]
+
+
+class AngelOneIndexHistoryClient:
+    """Paced, cached, read-only historical candles for NIFTY/BANKNIFTY/SENSEX."""
+
+    def __init__(
+        self,
+        api: Any,
+        *,
+        cache_dir: str | Path | None = None,
+        min_request_interval_seconds: float = 1.5,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if api is None or not callable(getattr(api, "getCandleData", None)):
+            raise TypeError("api must expose SmartAPI getCandleData().")
+        if min_request_interval_seconds < 1.5:
+            raise ValueError("Historical requests must be at least 1.5 seconds apart.")
+        self.api = api
+        self.cache_dir = Path(cache_dir) if cache_dir else (
+            Path.home() / ".trading_intelligence" / "angelone_index_history"
+        )
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.min_interval = float(min_request_interval_seconds)
+        self.sleep, self.monotonic = sleep, monotonic
+        self._last_request_at: float | None = None
+        self.request_count = 0
+
+    @staticmethod
+    def _identity(symbol: str, exchange: str, token: str) -> tuple[str, str, str]:
+        underlying = str(symbol).strip().upper()
+        venue = str(exchange).strip().upper()
+        token = str(token).strip()
+        if underlying not in SUPPORTED_INDEXES:
+            raise ValueError(f"Unsupported index underlying: {underlying}")
+        expected = "BSE" if underlying == "SENSEX" else "NSE"
+        if venue != expected or not token.isdigit():
+            raise ValueError("Index exchange/token does not match the supported underlying.")
+        return underlying, venue, token
+
+    def _cache_path(self, symbol: str, token: str, timeframe: str) -> Path:
+        safe = re.sub(r"[^A-Z0-9_-]", "_", symbol)
+        return self.cache_dir / f"{safe}_{token}_{timeframe}.csv"
+
+    def _read_cache(self, path: Path) -> pd.DataFrame:
+        if not path.is_file():
+            return pd.DataFrame(columns=list(OHLCV))
+        try:
+            frame = pd.read_csv(path, index_col=0, parse_dates=True)
+            frame.index = pd.DatetimeIndex(pd.to_datetime(frame.index, errors="coerce"))
+            if frame.index.tz is None:
+                frame.index = frame.index.tz_localize(IST)
+            else:
+                frame.index = frame.index.tz_convert(IST)
+            if not set(OHLCV).issubset(frame.columns):
+                return pd.DataFrame(columns=list(OHLCV))
+            return normalize_index_candles([
+                [stamp.isoformat(), *row]
+                for stamp, row in zip(frame.index, frame.loc[:, list(OHLCV)].itertuples(index=False, name=None))
+            ])
+        except (OSError, ValueError, pd.errors.ParserError):
+            return pd.DataFrame(columns=list(OHLCV))
+
+    def _write_cache(self, path: Path, frame: pd.DataFrame) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(path.suffix + ".tmp")
+        frame.to_csv(temp, index=True, index_label="Datetime")
+        temp.replace(path)
+
+    def _request(self, exchange: str, token: str, interval: str, start: date, end: date) -> pd.DataFrame:
+        if self._last_request_at is not None:
+            wait = self.min_interval - (self.monotonic() - self._last_request_at)
+            if wait > 0:
+                self.sleep(wait)
+        self._last_request_at = self.monotonic()
+        self.request_count += 1
+        response = self.api.getCandleData({
+            "exchange": exchange, "symboltoken": token, "interval": interval,
+            "fromdate": f"{start.isoformat()} 09:15",
+            "todate": f"{end.isoformat()} 15:30",
+        })
+        if not isinstance(response, dict) or response.get("status") is not True:
+            message = response.get("message", "invalid response") if isinstance(response, dict) else "invalid response"
+            code = response.get("errorcode", "") if isinstance(response, dict) else ""
+            raise RuntimeError(f"Angel One index history request failed: {message} {code}".strip())
+        return normalize_index_candles(response.get("data"))
+
+    def fetch_timeframes(
+        self,
+        symbol: str,
+        exchange: str,
+        token: str,
+        *,
+        session_date: date,
+        as_of: datetime,
+        force_refresh: bool = False,
+    ) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
+        """Return completed bars strictly before the session date and source labels."""
+        underlying, venue, instrument = self._identity(symbol, exchange, token)
+        if as_of.tzinfo is None or as_of.utcoffset() is None:
+            raise ValueError("as_of must be timezone-aware.")
+        local_as_of = as_of.astimezone(IST)
+        if local_as_of.date() != session_date or local_as_of.time() >= clock_time(9, 15):
+            raise ValueError("Historical map preparation must run on session date before 09:15 IST.")
+        native_frames: dict[str, pd.DataFrame] = {}
+        sources: dict[str, str] = {}
+        for timeframe, (interval, _minutes, lookback) in NATIVE.items():
+            path = self._cache_path(underlying, instrument, timeframe)
+            cached = self._read_cache(path)
+            cached = cached.loc[[stamp.date() < session_date for stamp in cached.index]]
+            needs_fetch = force_refresh or cached.empty or cached.index[-1].date() < (
+                session_date - timedelta(days=1)
+            )
+            if needs_fetch:
+                fresh = self._request(
+                    venue, instrument, interval,
+                    session_date - timedelta(days=lookback), session_date - timedelta(days=1),
+                )
+                fresh = fresh.loc[[stamp.date() < session_date for stamp in fresh.index]]
+                merged = pd.concat([cached, fresh]).sort_index()
+                merged = merged.loc[~merged.index.duplicated(keep="last")]
+                if not merged.empty:
+                    self._write_cache(path, merged)
+                native_frames[timeframe] = merged
+                sources[timeframe] = "ANGELONE_HISTORICAL" if not fresh.empty else "CACHE_STALE"
+            else:
+                native_frames[timeframe] = cached
+                sources[timeframe] = "CACHE_CURRENT"
+
+        # Derived intervals use completed native bars only; never forward-fill gaps.
+        native_frames["4h"] = _resample(native_frames["1h"], "4h")
+        native_frames["20m"] = _resample(native_frames["5m"], "20min")
+        sources["4h"] = "DERIVED_FROM_1H"
+        sources["20m"] = "DERIVED_FROM_5M"
+        # Remove any incomplete bars according to their interval end timestamp.
+        durations = {"1d": 1440, "4h": 240, "1h": 60, "20m": 20, "15m": 15, "5m": 5}
+        for timeframe, frame in native_frames.items():
+            minutes = durations[timeframe]
+            ends = frame.index + pd.to_timedelta(minutes, unit="min")
+            # Daily bars are date-labelled by SmartAPI at midnight; prior sessions are complete.
+            complete = [stamp.date() < session_date for stamp in frame.index] if timeframe == "1d" else [
+                end <= local_as_of for end in ends
+            ]
+            native_frames[timeframe] = frame.loc[complete]
+        return native_frames, sources
