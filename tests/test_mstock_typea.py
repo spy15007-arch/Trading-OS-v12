@@ -86,7 +86,7 @@ class MStockTypeAClientTests(unittest.TestCase):
         client = MStockTypeAClient(credentials, http_session=http)
         codes = iter(["123456", "654321"])
 
-        with self.assertRaisesRegex(MStockAPIError, "API key rejected"):
+        with self.assertRaisesRegex(MStockAPIError, "rejected the API key"):
             client.authenticate(otp_provider=lambda: next(codes))
 
         self.assertEqual(len(http.calls), 1)
