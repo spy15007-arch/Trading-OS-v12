@@ -13,3 +13,5 @@ websocket-client>=1.8.0
 logzero>=1.7.0
 pycryptodome>=3.20.0
 plotly>=5.24.0
+
+pandas_market_calendars>=5.4.0
