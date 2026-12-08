@@ -99,3 +99,17 @@ These items were recovered from earlier ChatGPT project conversations and must b
 - Preferred layout: one large primary chart with a simple timeframe selector; a compact six-timeframe structure/confluence summary; only a small, curated set of visible overlays/panes by default. Advanced indicators and options context should be available on demand/collapsible rather than all shown at once.
 - Avoid a mandatory six- or seven-chart grid. Keep stock scanner, options buying and options selling workspaces logically separate while reusing a consistent clean chart design.
 - Any chart handoff/overlay automation remains subject to verified broker chart capabilities. The Trading OS canonical market map and analysis must remain available independently of chart UI.
+
+## Chat 37 main price-chart specification recovered — 2026-12-08
+The user's reference to Chat 37 means the full technical-structure overlays belong ON the main price chart (not merely in a side panel or optional indicators list). Preserve these elements in a neat, legible, selectively layered chart:
+- Daily CPR: TC, BC and central pivot; strong support/resistance blocks; current S/R pivot zones and role-reversal zones.
+- Bullish and bearish ascending/descending parallel channels.
+- Trendlines and clearly marked price-reaction points/areas.
+- Range/consolidation structures.
+- Dynamic EMA support/resistance.
+- Fibonacci retracements and extensions from valid swing anchors.
+- ATH/ATL only when reliable historical data supports them; previous week high/low (PWH/PWL) and previous day high/low (PDH/PDL).
+- Breakout and retest markings; optional Elliott Wave labels, not forced when wave structure is ambiguous.
+- Multi-timeframe analysis remains Daily, 4H, 1H, 20m, 15m and 5m; optional 1m is for entry timing only and cannot override the six-timeframe structure.
+- Keep visual design clean/simple: avoid clutter by using clear line styles, restrained colours, labels that do not overlap, and sensible visibility controls. These are main-chart price/structure overlays, not a demand to show every oscillator simultaneously.
+- This Chat 37 specification supersedes the simplified illustrative mock-up in Chat 39 that showed only EMA 20/50, volume and RSI as the main design. Those can remain compact supplementary indicators, but must not displace the requested main-chart structure overlays.
