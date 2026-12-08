@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from market_structure.engine import (
-    _channels, _fibonacci_levels, _trendlines, build_daily_market_map,
+    _channels, _cluster_zones, _fibonacci_levels, _trendlines, build_daily_market_map,
     calculate_cpr, save_daily_market_map,
 )
 
@@ -97,13 +97,37 @@ class MarketStructureTests(unittest.TestCase):
         points = [
             {"kind": "SUPPORT", "price": 100, "time": pd.Timestamp("2026-12-01", tz=IST), "timeframe": "1d"},
             {"kind": "SUPPORT", "price": 110, "time": pd.Timestamp("2026-12-11", tz=IST), "timeframe": "1d"},
+            {"kind": "SUPPORT", "price": 120, "time": pd.Timestamp("2026-12-21", tz=IST), "timeframe": "1d"},
             {"kind": "RESISTANCE", "price": 120, "time": pd.Timestamp("2026-12-01", tz=IST), "timeframe": "1d"},
             {"kind": "RESISTANCE", "price": 130, "time": pd.Timestamp("2026-12-11", tz=IST), "timeframe": "1d"},
+            {"kind": "RESISTANCE", "price": 140, "time": pd.Timestamp("2026-12-21", tz=IST), "timeframe": "1d"},
         ]
-        channels = _channels(_trendlines(points))
+        lines = _trendlines(points)
+        self.assertTrue(all(line["status"] == "CONFIRMED_THREE_TOUCH" for line in lines))
+        channels = _channels(lines)
         self.assertEqual(len(channels), 1)
         self.assertEqual(channels[0]["direction"], "ASCENDING")
-        self.assertEqual(channels[0]["status"], "CANDIDATE_REQUIRES_PRICE_VALIDATION")
+        self.assertEqual(channels[0]["status"], "CONFIRMED_PARALLEL_CHANNEL")
+
+    def test_single_timeframe_repeated_swings_are_not_strong_confluence(self):
+        points = [
+            {"kind": "SUPPORT", "price": 100.0, "timeframe": "5m"},
+            {"kind": "SUPPORT", "price": 100.05, "timeframe": "5m"},
+            {"kind": "SUPPORT", "price": 99.98, "timeframe": "5m"},
+        ]
+        zones = _cluster_zones(points, 0.0015)
+        self.assertEqual(len(zones), 1)
+        self.assertNotEqual(zones[0]["evidence_label"], "strong confluence")
+
+    def test_multi_timeframe_zone_can_reach_strong_confluence(self):
+        points = [
+            {"kind": "SUPPORT", "price": 100.0, "timeframe": "1d"},
+            {"kind": "SUPPORT", "price": 100.04, "timeframe": "4h"},
+            {"kind": "SUPPORT", "price": 99.97, "timeframe": "1h"},
+        ]
+        zones = _cluster_zones(points, 0.0015)
+        self.assertEqual(len(zones), 1)
+        self.assertEqual(zones[0]["evidence_label"], "strong confluence")
 
 
 if __name__ == "__main__":
