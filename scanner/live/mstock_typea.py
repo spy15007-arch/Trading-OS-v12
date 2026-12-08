@@ -653,7 +653,6 @@ class MStockTypeAClient:
                 self.credentials.api_key,
                 self.credentials.username,
                 self.credentials.password,
-                self.credentials.totp_secret,
                 access_token,
             ]
             for secret in secrets:
