@@ -57,7 +57,7 @@ def normalize_index_candles(rows: Any) -> pd.DataFrame:
     return frame.loc[~frame.index.duplicated(keep="last"), list(OHLCV)]
 
 
-def _resample(frame: pd.DataFrame, rule: str) -> pd.DataFrame:
+def _resample(frame: pd.DataFrame, rule: str, *, offset: str = "9h15min") -> pd.DataFrame:
     if frame.empty:
         return pd.DataFrame(columns=list(OHLCV), index=pd.DatetimeIndex([], tz=IST))
     # Resample each exchange session independently. A single continuous resample
@@ -65,7 +65,7 @@ def _resample(frame: pd.DataFrame, rule: str) -> pd.DataFrame:
     sessions = []
     for _, session in frame.groupby(frame.index.date, sort=True):
         result = session.resample(
-            rule, origin="start_day", offset="15min", label="left", closed="left"
+            rule, origin="start_day", offset=offset, label="left", closed="left"
         ).agg({
             "Open": "first", "High": "max", "Low": "min",
             "Close": "last", "Volume": "sum",
@@ -207,7 +207,7 @@ class AngelOneIndexHistoryClient:
 
         # Derived intervals use completed native bars only; never forward-fill gaps.
         native_frames["4h"] = _resample(native_frames["1h"], "4h")
-        native_frames["20m"] = _resample(native_frames["5m"], "20min")
+        native_frames["20m"] = _resample(native_frames["5m"], "20min", offset="15min")
         sources["4h"] = "DERIVED_FROM_1H"
         sources["20m"] = "DERIVED_FROM_5M"
         # Remove any incomplete bars according to their interval end timestamp.
