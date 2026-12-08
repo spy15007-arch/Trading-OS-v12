@@ -15,3 +15,6 @@ __all__ += [
 
 from .consumer import read_market_map_status
 __all__ += ["read_market_map_status"]
+
+from .calendar import regular_session_status
+__all__ += ["regular_session_status"]
