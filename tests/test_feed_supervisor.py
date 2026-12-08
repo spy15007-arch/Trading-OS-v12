@@ -56,7 +56,7 @@ class FeedSupervisorTests(unittest.TestCase):
     def test_missing_first_tick_triggers_after_startup_grace(self):
         now = datetime(2026, 12, 8, 10, 0, tzinfo=IST)
         status = {"connection": "CONNECTED", "last_tick_ist": None}
-        reason = stale_worker_reason(status, now, 100.0, 300.0)
+        reason = stale_worker_reason(status, now, 100.0, 400.0)
         self.assertIn("no first exchange tick", reason)
 
     def test_stalled_worker_heartbeat_triggers_recycle(self):
@@ -65,7 +65,7 @@ class FeedSupervisorTests(unittest.TestCase):
             "connection": "RECONNECTING",
             "updated_at_ist": "2026-12-08T10:01:00+05:30",
         }
-        reason = stale_worker_reason(status, now, 100.0, 300.0)
+        reason = stale_worker_reason(status, now, 0.0, 300.0)
         self.assertIn("heartbeat stopped", reason)
 
 
