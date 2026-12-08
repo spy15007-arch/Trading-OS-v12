@@ -59,3 +59,15 @@ class MarketCalendarTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_installed_exchange_calendars_recognize_normal_nse_and_bse_sessions():
+    for exchange in ("NSE", "BSE"):
+        result = regular_session_status(exchange, date(2026, 12, 8))
+        assert result["status"] == "REGULAR_SESSION"
+
+
+def test_installed_exchange_calendars_recognize_christmas_holiday():
+    for exchange in ("NSE", "BSE"):
+        result = regular_session_status(exchange, date(2026, 12, 25))
+        assert result["status"] == "NO_SESSION"
