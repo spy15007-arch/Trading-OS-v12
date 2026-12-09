@@ -256,13 +256,60 @@ def build_market_structure_figure(
                     hovertemplate="%{x}<br>%{y:.2f}<br>%{text}<br>Pivot confirmed: %{customdata[0]}<extra></extra>",
                 ))
 
-    # Live EMA overlays are optional and never alter the fixed map.
-    for column in ema_columns:
-        if column in frame.columns:
-            figure.add_trace(go.Scatter(
-                x=frame.index, y=frame[column], mode="lines", name=column,
-                line={"width": 1.2},
-            ))
+    # Live EMA overlays are optional and never alter the fixed map. The
+    # right-edge labels describe only a dynamic context candidate: an EMA is
+    # called support/resistance only when price position and EMA slope agree.
+    ema_labels = []
+    for ema_index, column in enumerate(ema_columns):
+        if column not in frame.columns:
+            continue
+        values = frame[column].dropna()
+        state = "INSUFFICIENT_HISTORY"
+        latest_value = float(values.iloc[-1]) if not values.empty else None
+        if len(values) >= 2 and pd.notna(frame["Close"].iloc[-1]):
+            previous_value = float(values.iloc[-2])
+            latest_close = float(frame["Close"].iloc[-1])
+            if latest_close > latest_value and latest_value > previous_value:
+                state = "SUPPORT_CANDIDATE"
+            elif latest_close < latest_value and latest_value < previous_value:
+                state = "RESISTANCE_CANDIDATE"
+            else:
+                state = "MIXED"
+        figure.add_trace(go.Scatter(
+            x=frame.index, y=frame[column], mode="lines", name=column,
+            line={"width": 1.2},
+            hovertemplate=(
+                "%{x}<br>%{y:.2f}<br>EMA context: " + state + "<extra>" + column + "</extra>"
+            ),
+        ))
+        if latest_value is not None:
+            ema_labels.append((column, state, latest_value, ema_index))
+
+    # Leave a small right gutter for the three EMA context labels so they do
+    # not sit on top of the final candle. Labels remain compact and readable.
+    if len(frame.index) > 1:
+        step = frame.index.to_series().diff().dropna().median()
+        if pd.isna(step) or step <= pd.Timedelta(0):
+            step = pd.Timedelta(minutes=5)
+    else:
+        step = pd.Timedelta(minutes=5)
+    if ema_labels:
+        for column, state, value, label_index in ema_labels:
+            figure.add_annotation(
+                x=x_end + step,
+                y=value,
+                xref="x",
+                yref="y",
+                text=f"{column.replace('_', ' ')} · {state} · {value:.2f}",
+                showarrow=False,
+                xanchor="left",
+                yanchor="middle",
+                yshift=(label_index - (len(ema_columns) - 1) / 2) * 10,
+                font={"size": 9},
+                bgcolor="rgba(15,23,42,0.78)",
+                borderpad=2,
+            )
+        figure.update_xaxes(range=[x_start, x_end + step * 6])
 
     figure.update_layout(
         title=f"{title} · map {market_map['session_date']} (locked)",
