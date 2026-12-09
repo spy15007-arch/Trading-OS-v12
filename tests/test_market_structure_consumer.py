@@ -22,7 +22,22 @@ def valid_map():
         "previous_week": {"pwh": 26100, "pwl": 25500},
         "cpr": {"pivot": 25950, "tc": 26000, "bc": 25900},
         "zones": [{"kind": "SUPPORT", "low": 25800, "high": 25850}],
-        "timeframes_used": ["1d", "4h", "1h", "20m", "15m", "5m"],
+        "elliott_wave": {
+            "enabled": True,
+            "timeframes": {
+                "1d": {
+                    "status": "CANDIDATE",
+                    "direction": "BULLISH",
+                    "candidates": [{
+                        "direction": "BULLISH",
+                        "labels": [{"wave_label": "0", "price": 25800}],
+                        "confirmed_through": "2026-12-07T15:30:00+05:30",
+                    }],
+                },
+            },
+            "disclaimer": "Research context only.",
+        },
+        "timeframes_used": ["1d", "4h", "1h", "15m", "5m"],
         "warnings": [],
     }
 
@@ -37,6 +52,7 @@ class MarketMapConsumerTests(unittest.TestCase):
             after = store.path_for("NIFTY", DAY).read_bytes()
             self.assertEqual(result["NIFTY"]["status"], "LOCKED")
             self.assertEqual(result["NIFTY"]["cpr"]["pivot"], 25950)
+            self.assertEqual(result["NIFTY"]["elliott_wave"]["timeframes"]["1d"]["status"], "CANDIDATE")
             self.assertEqual(before, after)
 
     def test_reports_missing_indexes_independently(self):
