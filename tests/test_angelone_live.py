@@ -1,6 +1,6 @@
 import unittest
 
-from scanner.live.angelone import build_symbol_token_map, validate_core_universe_coverage
+from scanner.live.angelone import build_index_spot_token_map, build_symbol_token_map, validate_core_universe_coverage
 
 
 class AngelOneInstrumentMapTests(unittest.TestCase):
@@ -51,6 +51,36 @@ class AngelOneInstrumentMapTests(unittest.TestCase):
         )
         self.assertEqual(mapped, {"RELIANCE.NS": "2885"})
         self.assertEqual(missing, ["INFY.NS"])
+
+
+    def test_maps_only_the_three_supported_index_spots_and_vix_reference(self):
+        master = [
+            {"exch_seg": "NSE", "instrumenttype": "AMXIDX", "symbol": "NIFTY", "token": "99926000", "name": "NIFTY"},
+            {"exch_seg": "NSE", "instrumenttype": "AMXIDX", "symbol": "BANKNIFTY", "token": "99926009", "name": "BANKNIFTY"},
+            {"exch_seg": "BSE", "instrumenttype": "AMXIDX", "symbol": "SENSEX", "token": "99919000", "name": "SENSEX"},
+            {"exch_seg": "NSE", "instrumenttype": "AMXIDX", "symbol": "INDIA VIX", "token": "99926017", "name": "INDIA VIX"},
+            {"exch_seg": "NFO", "instrumenttype": "OPTIDX", "symbol": "INDIAVIX26DEC26CE", "token": "700001", "name": "INDIAVIX"},
+        ]
+        result = build_index_spot_token_map(master)
+        self.assertEqual(result, {
+            1: {
+                "99926000": "NIFTY",
+                "99926009": "BANKNIFTY",
+                "99926017": "INDIA VIX",
+            },
+            3: {"99919000": "SENSEX"},
+        })
+        self.assertNotIn("700001", {
+            token for exchange_tokens in result.values() for token in exchange_tokens
+        })
+
+    def test_rejects_ambiguous_spot_tokens_for_same_index(self):
+        master = [
+            {"exch_seg": "NSE", "instrumenttype": "AMXIDX", "symbol": "NIFTY", "token": "99926000", "name": "NIFTY"},
+            {"exch_seg": "NSE", "instrumenttype": "AMXIDX", "symbol": "NIFTY50", "token": "99926001", "name": "NIFTY"},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "ambiguous NIFTY spot tokens"):
+            build_index_spot_token_map(master)
 
     def test_core_nifty_100_requires_all_symbols_to_be_mapped(self):
         core = [f"CORE{i}.NS" for i in range(100)]
