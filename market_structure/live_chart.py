@@ -23,6 +23,7 @@ def read_live_index_candles(
     as_of: datetime,
     *,
     stale_after_seconds: int = 120,
+    expected_token: str | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Read completed, validated 5m candles and report tick freshness separately."""
     underlying = str(symbol).strip().upper()
@@ -45,6 +46,15 @@ def read_live_index_candles(
     frame = frame.loc[frame["symbol"].astype(str).str.upper() == underlying].copy()
     if frame.empty:
         raise ValueError(f"No {underlying} candles are present in today's shared index file.")
+    if expected_token is not None:
+        token = str(expected_token).strip()
+        if not token.isdigit():
+            raise ValueError("Expected index token must be numeric.")
+        observed_tokens = set(frame["token"].astype(str).str.strip())
+        if observed_tokens != {token}:
+            raise ValueError(
+                f"{underlying} candle token does not match the current Angel One instrument-master mapping."
+            )
     # Reject naive source timestamps rather than silently interpreting them as UTC.
     for column in ("timestamp", "last_tick_ist"):
         parsed = [pd.Timestamp(value) for value in frame[column]]
