@@ -57,7 +57,12 @@ def build_market_structure_figure(
 
     # Fixed support/resistance zones are shaded blocks, not moving lines.
     for zone in market_map.get("zones", []):
-        is_support = zone.get("kind") == "SUPPORT"
+        current_kind = (
+            zone.get("current_role", zone.get("kind"))
+            if zone.get("role_reversal_status") == "CONFIRMED_ROLE_REVERSAL"
+            else zone.get("kind")
+        )
+        is_support = current_kind == "SUPPORT"
         color = "rgba(34,197,94,0.13)" if is_support else "rgba(239,68,68,0.13)"
         figure.add_shape(
             type="rect", xref="x", yref="y", x0=x_start, x1=x_end,
