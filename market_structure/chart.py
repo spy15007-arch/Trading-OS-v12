@@ -35,6 +35,18 @@ def build_market_structure_figure(
         raise ValueError("Market map is missing its session date")
 
     frame = candles.sort_index().copy()
+    # Calculate missing EMA overlays from validated close prices. Warm-up periods
+    # remain NaN rather than displaying misleading partial EMA values.
+    for column in ema_columns:
+        if column not in frame.columns and column.startswith("EMA_"):
+            try:
+                span = int(column.split("_", 1)[1])
+            except (ValueError, IndexError):
+                continue
+            if span > 0:
+                frame[column] = frame["Close"].ewm(
+                    span=span, adjust=False, min_periods=span
+                ).mean()
     figure = go.Figure()
     figure.add_trace(go.Candlestick(
         x=frame.index, open=frame["Open"], high=frame["High"],
