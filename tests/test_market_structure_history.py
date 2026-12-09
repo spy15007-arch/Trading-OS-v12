@@ -68,6 +68,11 @@ class IndexHistoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exchange/token"):
                 client.fetch_timeframes("SENSEX", "NSE", "999", session_date=date(2026, 12, 8),
                     as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
+            wrong_identity = history_client(api, symbol="BANKNIFTY", token="777", cache_dir=folder)
+            with self.assertRaisesRegex(ValueError, "does not resolve"):
+                wrong_identity.fetch_timeframes("NIFTY", "NSE", "777",
+                    session_date=date(2026, 12, 8),
+                    as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
         self.assertEqual(api.calls, [])
 
     def test_requires_preopen_same_session_asof(self):
