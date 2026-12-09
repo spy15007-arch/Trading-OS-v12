@@ -13,7 +13,9 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from market_structure.chart import build_market_structure_figure
 from market_structure.consumer import read_market_map_status
+from market_structure.live_chart import read_live_index_candles
 
 ROOT = Path(__file__).resolve().parent
 ANGELONE_STATUS_FILE = Path.home() / ".trading_intelligence" / "angelone_shared" / "feed_status.json"
@@ -337,6 +339,67 @@ def main() -> None:
                 else:
                     st.error("MAP INVALID")
                     st.caption(item.get("message", "Snapshot validation failed."))
+
+
+    st.divider()
+    st.subheader("INDEX MARKET STRUCTURE · 5-MINUTE PRICE CHART")
+    st.caption(
+        "Completed Angel One index spot candles with the immutable pre-open market map. "
+        "The chart is diagnostic context, not an entry signal. Stale data is labelled."
+    )
+    chart_symbol = st.selectbox(
+        "Chart underlying", ["NIFTY", "BANKNIFTY", "SENSEX"],
+        key="market_structure_chart_underlying",
+    )
+    chart_col, option_col = st.columns([2, 1])
+    with option_col:
+        show_fib_extensions = st.checkbox(
+            "Show Fibonacci extensions", value=False, key="chart_fib_extensions"
+        )
+        show_wave_overlay = st.checkbox(
+            "Show Elliott Wave labels", value=False, key="chart_elliott_overlay"
+        )
+    chart_map = map_status[chart_symbol]
+    if chart_map.get("status") != "LOCKED":
+        st.warning(
+            f"{chart_symbol}: no valid locked pre-open map for today's session. "
+            "The combined market-structure chart is withheld."
+        )
+    else:
+        chart_day = datetime.now(IST).date()
+        chart_path = ROOT / "reports" / "angelone_live" / f"index_{chart_day.isoformat()}_5m.csv"
+        try:
+            candles, candle_health = read_live_index_candles(
+                chart_path, chart_symbol, chart_day, datetime.now(IST)
+            )
+            if candle_health["status"] == "STALE":
+                st.warning(
+                    "Index candles are stale. The last completed candle is shown for reference only; "
+                    f"last exchange tick: {candle_health['last_tick_ist']}."
+                )
+            elif candle_health["status"] == "FRESH":
+                st.success(
+                    f"Fresh index feed · last exchange tick {candle_health['last_tick_ist']} "
+                    f"· {len(candles)} completed candles"
+                )
+            figure = build_market_structure_figure(
+                candles,
+                chart_map["market_map"],
+                title=f"{chart_symbol} · 5-minute · locked daily structure",
+                show_fibonacci_extensions=show_fib_extensions,
+                show_elliott_wave=show_wave_overlay,
+            )
+            st.plotly_chart(figure, use_container_width=True)
+            st.caption(
+                "CPR, PDH/PDL, PWH/PWL, support/resistance zones, trendlines, channels, "
+                "consolidation candidates, Fibonacci levels and EMA context are calculated "
+                "from completed historical bars. Elliott labels are optional research annotations."
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            st.info(
+                f"Chart unavailable: {type(exc).__name__}: {exc}. "
+                "Check that the read-only Angel One feed has produced completed index candles."
+            )
 
     show_elliott = st.checkbox(
         "Show optional Elliott Wave research candidates",
