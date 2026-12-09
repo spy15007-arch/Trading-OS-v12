@@ -56,7 +56,9 @@ def normalize_index_candles(rows: Any) -> pd.DataFrame:
         & (frame["Low"] <= frame[["Open", "Close", "High"]].min(axis=1))
     )
     frame = frame.loc[valid].sort_index()
-    return frame.loc[~frame.index.duplicated(keep="last"), list(OHLCV)]
+    if frame.index.has_duplicates:
+        raise ValueError("Duplicate historical candle timestamps detected.")
+    return frame.loc[:, list(OHLCV)]
 
 
 def _previous_exchange_session(exchange: str, session_date: date) -> date:
