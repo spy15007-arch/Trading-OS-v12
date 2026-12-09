@@ -17,7 +17,7 @@ def build_market_structure_figure(
     market_map: dict[str, Any],
     *,
     title: str = "Index market structure",
-    ema_columns: tuple[str, ...] = ("EMA_20", "EMA_50"),
+    ema_columns: tuple[str, ...] = ("EMA_5", "EMA_20", "EMA_50"),
     show_fibonacci_extensions: bool = False,
 ) -> go.Figure:
     """Render candles with fixed CPR, S/R zones, trendlines, channels and Fib levels."""
