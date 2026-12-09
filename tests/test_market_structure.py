@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from market_structure.engine import (
-    _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _trendlines, _zone_reaction_markers, _zone_role_reversals, build_daily_market_map,
+    _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _annotate_zone_states, _trendlines, _zone_reaction_markers, _zone_role_reversals, build_daily_market_map,
     calculate_cpr, save_daily_market_map,
 )
 
@@ -243,6 +243,46 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(channels[0]["direction"], "ASCENDING")
         self.assertEqual(channels[0]["status"], "CONFIRMED_PARALLEL_CHANNEL")
 
+
+
+    def test_zone_exposes_confirmed_role_reversal_and_reaction_evidence(self):
+        zones = [{
+            "kind": "SUPPORT", "low": 99.0, "high": 100.0,
+            "status": "ACTIVE", "touches": 3,
+        }]
+        reversals = [{
+            "zone_index": 0, "timeframe": "1h",
+            "status": "CONFIRMED_ROLE_REVERSAL",
+            "new_role": "RESISTANCE",
+            "break_time": "2026-12-08T10:00:00+05:30",
+            "retest_time": "2026-12-08T11:00:00+05:30",
+            "basis": "completed breakout and retest",
+        }]
+        reactions = [{
+            "zone_index": 0, "timeframe": "5m",
+            "time": "2026-12-08T11:05:00+05:30",
+        }]
+        _annotate_zone_states(zones, reversals, reactions)
+        self.assertEqual(zones[0]["status"], "ROLE_REVERSED")
+        self.assertEqual(zones[0]["current_role"], "RESISTANCE")
+        self.assertEqual(zones[0]["role_reversal_status"], "CONFIRMED_ROLE_REVERSAL")
+        self.assertEqual(zones[0]["role_reversal_timeframe"], "1h")
+        self.assertEqual(zones[0]["reaction_count"], 1)
+        self.assertEqual(zones[0]["touches"], 3)
+
+    def test_zone_keeps_original_role_while_breakout_awaits_retest(self):
+        zones = [{"kind": "RESISTANCE", "status": "ACTIVE"}]
+        reversals = [{
+            "zone_index": 0, "timeframe": "15m",
+            "status": "BREAKOUT_AWAITING_RETEST",
+            "new_role": "SUPPORT",
+            "break_time": "2026-12-08T10:00:00+05:30",
+            "retest_time": None,
+        }]
+        _annotate_zone_states(zones, reversals, [])
+        self.assertEqual(zones[0]["status"], "BREAKOUT_AWAITING_RETEST")
+        self.assertEqual(zones[0]["current_role"], "RESISTANCE")
+        self.assertEqual(zones[0]["role_reversal_status"], "BREAKOUT_AWAITING_RETEST")
 
     def test_trendline_is_invalidated_by_completed_close_through_support(self):
         index = pd.date_range("2026-12-01", periods=4, freq="10D", tz=IST)
