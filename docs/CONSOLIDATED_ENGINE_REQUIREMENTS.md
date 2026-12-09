@@ -36,7 +36,7 @@ Status: requirements baseline; implementation must be verified independently.
 Target visual reference: user's previously shared Gold Spot/US Dollar chart with channel lines, shaded support/resistance/pivot/range zones, dynamic EMA 5/20/50 support/resistance, arrows/reaction markers, Fibonacci levels, and PWL labels.
 
 ### Fixed daily map
-- Calculate once from validated, completed historical candles before the NSE session; publish by 09:15 Asia/Kolkata.
+- Calculate once from validated, completed historical candles before the NSE session; publish by 09:15 Asia/Kolkata. Resolve each spot token from the current Angel One instrument master and verify that the token maps to the exact requested index/exchange before requesting history.
 - Lock the daily structure map for the whole session. Do not recalculate or move daily CPR, support/resistance blocks, major trendlines/channels, Fibonacci anchors, or previous-period levels on each live candle.
 - Refresh for the next trading session only. If pre-market data is unavailable, stale, incomplete, or invalid, mark the map unavailable/incomplete rather than fabricating levels.
 - Analyse Daily, 4-hour, 1-hour, 15-minute, and 5-minute timeframes. Higher timeframes establish major structure; lower timeframes refine it and must not automatically overrule stronger higher-timeframe evidence.
@@ -48,7 +48,7 @@ Target visual reference: user's previously shared Gold Spot/US Dollar chart with
 - Trendlines/channels must be anchored to confirmed swing points and explain their evidence. Avoid repainting. Distinguish active, tested, weakening, broken, and invalidated zones.
 - Show zone boundaries, source timeframes, confluence evidence, age/touches, distance from current price, and a calibrated evidence score. A score is not a probability or guarantee.
 - Keep a separate live layer for price, completed-candle indicators, EMA 5/20/50 support/resistance, volume and momentum. Live indicators may update without moving the locked daily map.
-- Elliott Wave must be included as an optional, selectable overlay on the main price chart (not forced on by default). Show wave labels and degree/context only when the swing structure supports a defensible count; show alternate counts or "unclear" when ambiguous. Keep labels readable and non-overlapping, distinguish confirmed/working counts from speculative alternatives, and never base a high-confidence trade solely on Elliott Wave counting.
+- Elliott Wave must be included as an optional, selectable overlay on the main price chart (not forced on by default). Use confirmed Daily/4H/1H swing pivots only and retain each pivot confirmation timestamp to prevent look-ahead. Validate standard impulse constraints (wave 2 cannot pass wave 1 origin; wave 3 cannot be the shortest motive wave; wave 4 cannot overlap wave 1 territory). Show wave labels and degree/context only when the swing structure supports a defensible count; retain alternate counts or return "UNCLEAR" when ambiguous/incomplete. Keep labels readable and non-overlapping, distinguish rule-validated candidates from speculative alternatives, and never base a high-confidence trade solely on Elliott Wave counting.
 
 ## 5. Strategy and market-analysis integration
 - Buying and selling may consume the same validated daily market-structure map, but retain independent strategy decisions, risk rules, ledgers, and reports.
