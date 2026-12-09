@@ -25,6 +25,23 @@ def daily_frame():
 
 
 class MarketStructureTests(unittest.TestCase):
+
+    def test_swing_points_include_right_side_confirmation_timestamp(self):
+        index = pd.date_range("2026-12-01", periods=7, freq="D", tz=IST)
+        frame = pd.DataFrame({
+            "High": [10, 11, 15, 12, 11, 10, 9],
+            "Low": [8, 7, 9, 8, 6, 7, 8],
+            "Close": [9, 10, 12, 10, 8, 9, 9],
+        }, index=index)
+        from market_structure.engine import _swing_points
+        points = _swing_points(frame, "1d", window=2)
+        self.assertTrue(points)
+        for point in points:
+            self.assertEqual(
+                pd.Timestamp(point["confirmation_time"]),
+                pd.Timestamp(point["time"]) + pd.Timedelta(days=2),
+            )
+
     def test_cpr_uses_previous_completed_session_ohlc(self):
         result = calculate_cpr(110, 100, 106)
         self.assertAlmostEqual(result["pivot"], 105.333333, places=4)
