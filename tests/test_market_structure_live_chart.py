@@ -40,7 +40,8 @@ class LiveIndexChartTests(unittest.TestCase):
 
     def test_reads_only_requested_index_and_completed_candles(self):
         frame, health = read_live_index_candles(
-            self.path, "NIFTY", DAY, datetime(2026, 12, 9, 9, 25, tzinfo=IST)
+            self.path, "NIFTY", DAY, datetime(2026, 12, 9, 9, 25, tzinfo=IST),
+            expected_token="99926000",
         )
         self.assertEqual(len(frame), 2)
         self.assertEqual(list(frame.columns), ["Open", "High", "Low", "Close", "Volume"])
