@@ -45,8 +45,12 @@ def read_live_index_candles(
     frame = frame.loc[frame["symbol"].astype(str).str.upper() == underlying].copy()
     if frame.empty:
         raise ValueError(f"No {underlying} candles are present in today's shared index file.")
-    frame["timestamp"] = pd.to_datetime(frame["timestamp"], errors="coerce", utc=True).dt.tz_convert(IST)
-    frame["last_tick_ist"] = pd.to_datetime(frame["last_tick_ist"], errors="coerce", utc=True).dt.tz_convert(IST)
+    # Reject naive source timestamps rather than silently interpreting them as UTC.
+    for column in ("timestamp", "last_tick_ist"):
+        parsed = [pd.Timestamp(value) for value in frame[column]]
+        if any(value.tzinfo is None or value.utcoffset() is None for value in parsed):
+            raise ValueError(f"Index candle {column} values must include an explicit timezone.")
+        frame[column] = pd.to_datetime(parsed, errors="coerce", utc=True).dt.tz_convert(IST)
     if frame["timestamp"].isna().any() or frame["last_tick_ist"].isna().any():
         raise ValueError("Index candle file contains invalid or timezone-naive timestamps.")
     if not frame["token"].astype(str).str.fullmatch(r"\d+").all():
@@ -79,6 +83,8 @@ def read_live_index_candles(
     )
     if not aligned.all():
         raise ValueError("Index candle timestamps are not aligned to 5-minute boundaries.")
+    if frame["timestamp"].duplicated().any():
+        raise ValueError("Duplicate 5-minute index candle timestamps detected.")
     if (frame["last_tick_ist"] < frame["timestamp"]).any() or (
         frame["last_tick_ist"] >= frame["timestamp"] + pd.Timedelta(minutes=5)
     ).any():
@@ -91,8 +97,6 @@ def read_live_index_candles(
     ].copy()
     if frame.empty:
         raise ValueError("No completed 5-minute index candles are available yet.")
-    if frame["timestamp"].duplicated().any():
-        raise ValueError("Duplicate 5-minute index candle timestamps detected.")
     frame = frame.sort_values("timestamp")
     last_tick = latest_tick
     age = (pd.Timestamp(local_now) - last_tick).total_seconds()
