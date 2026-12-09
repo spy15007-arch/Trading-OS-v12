@@ -1,7 +1,6 @@
 """Regular-session guard for NSE/BSE pre-open jobs.
 
-The bundled calendar is curated data, not a live exchange notice feed. Keep a
-verified coverage boundary and explicit, source-backed exchange corrections.
+The bundled calendar is curated data, not a live exchange notice feed.
 Unknown future dates fail closed until the data is reviewed and extended.
 """
 from __future__ import annotations
@@ -15,18 +14,6 @@ from zoneinfo import ZoneInfo
 IST = ZoneInfo("Asia/Kolkata")
 SUPPORTED_EXCHANGES = {"NSE": "NSE", "BSE": "BSE"}
 CALENDAR_DATA_VERIFIED_THROUGH = date(2026, 12, 31)
-
-# The bundled calendar currently carries the NSE 15-Jan-2026 closure into its
-# BSE holiday list. BSE's own 2026 equity/derivatives holiday notice does not
-# list that date. Correct the BSE session and its previous-session lookup.
-KNOWN_REGULAR_SESSION_OVERRIDES = {
-    ("BSE", date(2026, 1, 15)): {
-        "market_open_ist": "2026-01-15T09:15:00+05:30",
-        "market_close_ist": "2026-01-15T15:30:00+05:30",
-        "source": "BSE_2026_OFFICIAL_EQUITY_HOLIDAY_LIST",
-    },
-}
-
 
 def _calendar_for(venue: str, calendar_factory: Any | None = None) -> Any:
     if calendar_factory is not None:
@@ -62,16 +49,6 @@ def regular_session_status(
     if session_date.weekday() >= 5:
         return {"status": "NO_SESSION", "reason": "WEEKEND", "exchange": venue}
     _validate_date_coverage(session_date)
-
-    override = KNOWN_REGULAR_SESSION_OVERRIDES.get((venue, session_date))
-    if override is not None:
-        return {
-            "status": "REGULAR_SESSION",
-            "exchange": venue,
-            "market_open_ist": override["market_open_ist"],
-            "market_close_ist": override["market_close_ist"],
-            "calendar_source": override["source"],
-        }
 
     calendar = _calendar_for(venue, calendar_factory)
     schedule = calendar.schedule(
@@ -124,10 +101,6 @@ def previous_regular_session(
     session_dates = set()
     if schedule is not None and not schedule.empty:
         session_dates.update(pd.Timestamp(item).date() for item in schedule.index)
-
-    for (override_exchange, override_date), _details in KNOWN_REGULAR_SESSION_OVERRIDES.items():
-        if override_exchange == venue and start <= override_date < session_date:
-            session_dates.add(override_date)
 
     if not session_dates:
         raise RuntimeError(f"Could not resolve the previous {venue} trading session.")
