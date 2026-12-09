@@ -42,6 +42,18 @@ class MarketStructureTests(unittest.TestCase):
                 pd.Timestamp(point["time"]) + pd.Timedelta(days=2),
             )
 
+    def test_fibonacci_uses_absolute_time_order_for_mixed_timezone_offsets(self):
+        points = [
+            {"timeframe": "1d", "kind": "SUPPORT", "time": "2026-12-01T09:15:00+05:30", "price": 90.0},
+            {"timeframe": "1d", "kind": "RESISTANCE", "time": "2026-12-01T04:00:00+00:00", "price": 100.0},
+            {"timeframe": "1d", "kind": "SUPPORT", "time": "2026-12-01T10:00:00+05:30", "price": 95.0},
+        ]
+        result = _fibonacci_levels(points)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["direction"], "DOWN")
+        self.assertEqual(result[0]["swing_high"]["price"], 100.0)
+        self.assertEqual(result[0]["swing_low"]["price"], 95.0)
+        self.assertEqual(result[0]["swing_low"]["time"], "2026-12-01T10:00:00+05:30")
     def test_cpr_uses_previous_completed_session_ohlc(self):
         result = calculate_cpr(110, 100, 106)
         self.assertAlmostEqual(result["pivot"], 105.333333, places=4)
