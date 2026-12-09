@@ -69,7 +69,7 @@ def _validate_impulse(sequence: list[dict]) -> tuple[str, list[dict]] | None:
         valid = (
             prices[2] > prices[0]       # wave 2 does not retrace beyond wave 1 origin
             and prices[3] > prices[1]   # wave 3 extends beyond wave 1
-            and wave3 >= min(wave1, wave5)  # wave 3 is not the shortest motive wave
+            and wave3 > min(wave1, wave5)  # wave 3 is not the shortest motive wave
             and prices[4] > prices[1]   # wave 4 does not overlap wave 1 territory
         )
     elif kinds == ["RESISTANCE", "SUPPORT", "RESISTANCE", "SUPPORT", "RESISTANCE", "SUPPORT"]:
