@@ -200,6 +200,25 @@ class IndexHistoryTests(unittest.TestCase):
                             as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST),
                         )
 
+    def test_incomplete_fetched_session_is_not_cached_and_can_be_retried(self):
+        incomplete = full_regular_session_rows()
+        incomplete["FIVE_MINUTE"] = incomplete["FIVE_MINUTE"][:2] + incomplete["FIVE_MINUTE"][3:]
+        api = FakeAPI(incomplete)
+        with tempfile.TemporaryDirectory() as folder:
+            client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
+            kwargs = dict(
+                session_date=date(2026, 12, 8),
+                as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST),
+            )
+            with self.assertRaisesRegex(RuntimeError, "Incomplete 5m session history"):
+                client.fetch_timeframes("NIFTY", "NSE", "123", **kwargs)
+            self.assertFalse(any(Path(folder).glob("*.csv")))
+
+            api.rows = full_regular_session_rows()
+            frames, _ = client.fetch_timeframes("NIFTY", "NSE", "123", **kwargs)
+            self.assertEqual(len(frames["5m"]), 75)
+            self.assertEqual(len(api.calls), 8)
+
     def test_stale_history_without_previous_session_candle_fails_closed(self):
         api = FakeAPI(rows_for_day(day="2026-12-04", count=2))
         with tempfile.TemporaryDirectory() as folder:
