@@ -10,7 +10,7 @@ import re
 import time
 from datetime import date, datetime, timedelta, time as clock_time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 from zoneinfo import ZoneInfo
 
 import pandas as pd
