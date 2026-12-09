@@ -42,7 +42,7 @@ function Invoke-Git {
     )
     $output = & git -C $Directory @GitArguments 2>&1
     if ($LASTEXITCODE -ne 0) {
-        throw "Git command failed in $Directory: git $($GitArguments -join ' ') $($output -join ' ')"
+        throw "Git command failed in ${Directory}: git $($GitArguments -join ' ') $($output -join ' ')"
     }
     return ($output -join [Environment]::NewLine).Trim()
 }
