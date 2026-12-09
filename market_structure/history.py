@@ -207,7 +207,7 @@ class AngelOneIndexHistoryClient:
 
         # Derived intervals use completed native bars only; never forward-fill gaps.
         native_frames["4h"] = _resample(native_frames["1h"], "4h")
-        native_frames["20m"] = _resample(native_frames["5m"], "20min", offset="15min")
+        native_frames["20m"] = _resample(native_frames["5m"], "20min")
         sources["4h"] = "DERIVED_FROM_1H"
         sources["20m"] = "DERIVED_FROM_5M"
         # Remove any incomplete bars according to their interval end timestamp.
