@@ -135,3 +135,6 @@ The user's reference to Chat 37 means the full technical-structure overlays belo
 
 
 - 2026-12-09 (Chat 40 user refinement): User authorized dropping the 20-minute timeframe if it complicates the pipeline. Decision: remove 20m from the required analytical timeframes and pre-open completeness gate. Core timeframes are now Daily, 4H, 1H, 15m and 5m; optional 1m remains supplementary entry timing only. Simplify Angel One history adapter by removing the derived 20m aggregation and its tests. Main chart EMA overlays should be EMA 5, EMA 20 and EMA 50. This supersedes earlier six-timeframe/20m references in the chart specification. Changes committed to PR #16; CI pending at time of this entry.
+
+
+- 2026-12-09 (Chat 40 implementation of timeframe simplification): Removed the derived 20-minute candle aggregation from `market_structure/history.py` and removed its stale source/quality assertions from history tests. Pre-open service already requires only `1d, 4h, 1h, 15m, 5m`. Confirmed the Plotly renderer default EMA overlays are `EMA_5`, `EMA_20`, `EMA_50`, with regression coverage. The 4-hour resampling remains derived from 1-hour bars and session-aligned. User-approved structure timeframes: Daily, 4H, 1H, 15m and 5m; optional 1m for entry timing only. CI must be rechecked on the latest commit before calling this complete.
