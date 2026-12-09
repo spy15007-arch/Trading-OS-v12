@@ -78,6 +78,19 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertFalse(any("Fib ext" in str(value) for value in default_text))
         self.assertTrue(any("Fib ext 1.618" in str(value) for value in extended_text))
 
+    def test_renders_breakout_candidate_and_confirmed_retest_markers(self):
+        market_map = dict(self.market_map)
+        market_map["role_reversals"] = [
+            {"timeframe": "5m", "direction": "UPSIDE_BREAK", "new_role": "SUPPORT",
+             "boundary": 100, "break_time": "2026-12-08T09:25:00+05:30",
+             "retest_time": "2026-12-08T09:30:00+05:30",
+             "status": "CONFIRMED_ROLE_REVERSAL"}
+        ]
+        figure = build_market_structure_figure(self.candles, market_map)
+        names = [trace.name for trace in figure.data]
+        self.assertTrue(any("CONFIRMED_ROLE_REVERSAL" in name for name in names))
+        self.assertTrue(any("retest confirmed" in name for name in names))
+
     def test_calculates_missing_ema_5_20_50_from_close(self):
         index = pd.date_range("2026-12-08 09:15", periods=60, freq="5min", tz=IST)
         close = pd.Series([100 + i * 0.25 for i in range(60)], index=index)
