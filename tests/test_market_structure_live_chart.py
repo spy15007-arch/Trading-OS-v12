@@ -53,6 +53,15 @@ class LiveIndexChartTests(unittest.TestCase):
         )
         self.assertEqual(len(frame), 1)
 
+
+    def test_forming_bucket_refreshes_feed_health_but_is_not_plotted(self):
+        frame, health = read_live_index_candles(
+            self.path, "NIFTY", DAY, datetime(2026, 12, 9, 9, 24, 55, tzinfo=IST)
+        )
+        self.assertEqual(len(frame), 1)
+        self.assertEqual(health["status"], "FRESH")
+        self.assertLessEqual(health["last_tick_age_seconds"], 5)
+
     def test_reports_old_last_tick_as_stale_without_hiding_history(self):
         frame, health = read_live_index_candles(
             self.path, "NIFTY", DAY, datetime(2026, 12, 9, 12, 0, tzinfo=IST)
