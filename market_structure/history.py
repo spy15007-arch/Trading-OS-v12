@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from market_structure.calendar import regular_session_status
+from market_structure.calendar import previous_regular_session, regular_session_status
 
 IST = ZoneInfo("Asia/Kolkata")
 OHLCV = ("Open", "High", "Low", "Close", "Volume")
@@ -60,19 +60,8 @@ def normalize_index_candles(rows: Any) -> pd.DataFrame:
 
 
 def _previous_exchange_session(exchange: str, session_date: date) -> date:
-    """Resolve the immediately preceding exchange session, including holidays."""
-    try:
-        import pandas_market_calendars as mcal
-    except ImportError as exc:
-        raise RuntimeError("pandas_market_calendars is required to validate history freshness.") from exc
-    calendar = mcal.get_calendar(exchange)
-    schedule = calendar.schedule(
-        start_date=(session_date - timedelta(days=14)).isoformat(),
-        end_date=(session_date - timedelta(days=1)).isoformat(),
-    )
-    if schedule is None or schedule.empty:
-        raise RuntimeError(f"Could not resolve the previous {exchange} trading session.")
-    return pd.Timestamp(schedule.index[-1]).date()
+    """Resolve the immediately preceding exchange session, including overrides."""
+    return previous_regular_session(exchange, session_date)
 
 
 def _resample(frame: pd.DataFrame, rule: str, *, offset: str = "9h15min") -> pd.DataFrame:
