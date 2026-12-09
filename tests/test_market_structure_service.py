@@ -68,6 +68,7 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
             self.assertEqual(loaded["underlying"], "NIFTY")
             self.assertEqual(set(loaded["timeframes_used"]), set(REQUIRED_TIMEFRAMES))
             self.assertEqual(loaded["data_sources"]["1d"], "FIXTURE")
+            self.assertEqual(loaded["generated_at_ist"], GENERATED.isoformat())
 
     def test_existing_map_is_returned_without_refresh_or_overwrite(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -146,7 +147,7 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store = MarketMapStore(Path(folder))
             late = datetime(2026, 12, 8, 9, 15, tzinfo=IST)
-            times = [GENERATED, late]
+            times = [GENERATED, GENERATED, late]
             with self.assertRaisesRegex(MarketMapGenerationError, "finished at or after 09:15"):
                 run_preopen(
                     FakeHistoryClient(make_frames()), store,
