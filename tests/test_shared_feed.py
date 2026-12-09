@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timezone, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from scanner.live.candles import CandleBuilder, supported_index_spot_tokens
+from hub_app import feed_is_active
 from scanner.live.angelone import (
     build_index_spot_token_map,
     build_index_futures_token_map,
@@ -173,3 +174,21 @@ class SharedFeedMappingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class ControlCentreFeedHealthTests(unittest.TestCase):
+    def test_connected_socket_with_stale_exchange_ticks_is_not_active(self):
+        stamp = datetime.now(timezone.utc).isoformat()
+        self.assertFalse(feed_is_active({
+            "connection": "CONNECTED", "status": "STALE", "updated_at_ist": stamp
+        }))
+
+    def test_only_receiving_fresh_feed_is_active(self):
+        stamp = datetime.now(timezone.utc).isoformat()
+        self.assertTrue(feed_is_active({
+            "connection": "CONNECTED", "status": "RECEIVING", "updated_at_ist": stamp
+        }))
+        self.assertFalse(feed_is_active({
+            "connection": "CONNECTED", "status": "WAITING_FOR_TICKS", "updated_at_ist": stamp
+        }))
