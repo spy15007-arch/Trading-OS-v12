@@ -338,6 +338,56 @@ def main() -> None:
                     st.error("MAP INVALID")
                     st.caption(item.get("message", "Snapshot validation failed."))
 
+    show_elliott = st.checkbox(
+        "Show optional Elliott Wave research candidates",
+        value=False,
+        key="show_elliott_wave_candidates",
+        help="Displays only rule-validated candidate counts from confirmed daily, 4H and 1H pivots. It is not a trading signal.",
+    )
+    if show_elliott:
+        st.markdown("#### ELLIOTT WAVE · OPTIONAL RESEARCH CONTEXT")
+        st.caption(
+            "Confirmed swing pivots only. Invalid or incomplete patterns remain UNCLEAR. "
+            "Alternates are shown separately; no count is a forecast or standalone trade trigger."
+        )
+        wave_cols = st.columns(3)
+        for wave_col, symbol in zip(wave_cols, ("NIFTY", "BANKNIFTY", "SENSEX")):
+            item = map_status[symbol]
+            with wave_col:
+                st.markdown(f"**{symbol}**")
+                if item.get("status") != "LOCKED":
+                    st.caption("Unavailable: no valid locked map for this session.")
+                    continue
+                wave_map = item.get("elliott_wave", {})
+                timeframe_results = wave_map.get("timeframes", {})
+                if not timeframe_results:
+                    st.caption("UNCLEAR · no Elliott analysis in this snapshot.")
+                    continue
+                for timeframe in ("1d", "4h", "1h"):
+                    result = timeframe_results.get(timeframe, {"status": "UNCLEAR", "candidates": []})
+                    st.write(f"**{timeframe.upper()} · {result.get('status', 'UNCLEAR')}**")
+                    candidates = result.get("candidates", [])
+                    if not candidates:
+                        st.caption(result.get("note", "No rule-valid candidate sequence."))
+                        continue
+                    for alternate_index, candidate in enumerate(candidates, start=1):
+                        labels = candidate.get("labels", [])
+                        wave_path = " → ".join(
+                            f"{point.get('wave_label', '?')} ({float(point.get('price', 0)):,.2f})"
+                            for point in labels
+                        )
+                        heading = (
+                            f"Alternate {alternate_index}"
+                            if len(candidates) > 1
+                            else "Candidate"
+                        )
+                        st.caption(
+                            f"{heading} · {candidate.get('direction', 'UNCLEAR')} · "
+                            f"confirmed through {candidate.get('confirmed_through', 'unknown')}"
+                        )
+                        st.write(wave_path or "Labels unavailable")
+                st.caption(wave_map.get("disclaimer", "Research context only; not a trading signal."))
+
     st.divider()
     st.caption(
         "Choose any engine card above. Its top navigation bar lets you move to the other workspaces "
