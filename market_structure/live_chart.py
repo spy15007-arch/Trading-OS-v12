@@ -50,7 +50,7 @@ def read_live_index_candles(
         parsed = [pd.Timestamp(value) for value in frame[column]]
         if any(value.tzinfo is None or value.utcoffset() is None for value in parsed):
             raise ValueError(f"Index candle {column} values must include an explicit timezone.")
-        frame[column] = pd.to_datetime(parsed, errors="coerce", utc=True).dt.tz_convert(IST)
+        frame[column] = pd.DatetimeIndex(pd.to_datetime(parsed, errors="coerce", utc=True)).tz_convert(IST)
     if frame["timestamp"].isna().any() or frame["last_tick_ist"].isna().any():
         raise ValueError("Index candle file contains invalid or timezone-naive timestamps.")
     if not frame["token"].astype(str).str.fullmatch(r"\d+").all():
