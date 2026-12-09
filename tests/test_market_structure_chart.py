@@ -121,6 +121,25 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertEqual(len(wave_traces), 1)
         self.assertEqual(list(wave_traces[0].text), ["(0)", "(1)", "(2)", "(3)", "(4)", "(5)"])
 
+
+    def test_renders_zone_reaction_candidate_arrows(self):
+        market_map = dict(self.market_map)
+        market_map["reaction_markers"] = [{
+            "timeframe": "5m",
+            "zone_kind": "SUPPORT",
+            "time": "2026-12-08T09:25:00+05:30",
+            "price": 99.0,
+            "close": 101.0,
+            "zone_low": 98.0,
+            "zone_high": 100.0,
+            "direction": "BULLISH_REJECTION",
+            "status": "REACTION_CANDIDATE",
+        }]
+        figure = build_market_structure_figure(self.candles, market_map)
+        reaction = [trace for trace in figure.data if "reaction candidate" in trace.name]
+        self.assertEqual(len(reaction), 1)
+        self.assertEqual(reaction[0].marker.symbol, "arrow-up")
+
     def test_calculates_missing_ema_5_20_50_from_close(self):
         index = pd.date_range("2026-12-08 09:15", periods=60, freq="5min", tz=IST)
         close = pd.Series([100 + i * 0.25 for i in range(60)], index=index)
