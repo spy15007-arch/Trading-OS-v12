@@ -247,7 +247,7 @@ class AngelOneIndexHistoryClient:
                     expected_session_starts[timeframe]
                 )
             needs_fetch = (
-                force_refresh or cached.empty
+                force_refresh or cached.empty or len(cached) < 20
                 or cached.index[-1].date() < expected_previous_session
                 or not cached_session_complete
             )
@@ -339,6 +339,13 @@ class AngelOneIndexHistoryClient:
                     f"expected {len(expected_starts)} regular-session candles, "
                     f"got {len(actual_starts)}; missing={len(missing)}, "
                     f"unexpected={len(unexpected)}."
+                )
+
+        for timeframe in ("1d", "4h", "1h", "15m", "5m"):
+            if len(native_frames[timeframe]) < 20:
+                raise RuntimeError(
+                    f"Insufficient {timeframe} history for {underlying}: "
+                    f"expected at least 20 completed bars, got {len(native_frames[timeframe])}."
                 )
 
         expected_4h = pd.Timestamp(
