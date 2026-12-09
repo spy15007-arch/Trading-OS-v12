@@ -493,7 +493,7 @@ def build_daily_market_map(
     trendlines = _trendlines(points)
     pivots = []
     for point in points:
-        pivots.append({**point, "time": pd.Timestamp(point["time"]).isoformat(), "price": round(float(point["price"]), 4)})
+        pivots.append({**point, "time": pd.Timestamp(point["time"]).isoformat(), "confirmation_time": pd.Timestamp(point["confirmation_time"]).isoformat(), "price": round(float(point["price"]), 4)})
     prev_week_high = float(week["High"].max())
     prev_week_low = float(week["Low"].min())
     latest_close = float(prev["Close"])
