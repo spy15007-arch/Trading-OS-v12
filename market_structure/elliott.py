@@ -58,8 +58,8 @@ def _normalise_pivots(points: Iterable[dict], timeframe: str) -> list[dict]:
     # every pivot at that timestamp rather than inventing a sequence.
     counts: dict[str, int] = {}
     for pivot in pivots:
-        counts[pivot["time"]] = counts.get(pivot["time"], 0) + 1
-    pivots = [pivot for pivot in pivots if counts[pivot["time"]] == 1]
+        counts[pivot["_time_order"]] = counts.get(pivot["_time_order"], 0) + 1
+    pivots = [pivot for pivot in pivots if counts[pivot["_time_order"]] == 1]
     return sorted(pivots, key=lambda item: item["_time_order"])
 
 
