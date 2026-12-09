@@ -37,11 +37,6 @@ def _normalise_frame(frame: pd.DataFrame) -> pd.DataFrame:
     missing = [name for name in REQUIRED_COLUMNS if name not in data.columns]
     if missing:
         raise ValueError("OHLC frame missing required columns: " + ", ".join(missing))
-    for name in ("Open", "High", "Low", "Close", "Volume"):
-        if name in data.columns:
-            data[name] = pd.to_numeric(data[name], errors="coerce")
-    data = data.dropna(subset=list(REQUIRED_COLUMNS))
-    data = data[(data["High"] >= data["Low"]) & (data["High"] > 0) & (data["Low"] > 0)]
     if not isinstance(data.index, pd.DatetimeIndex):
         if "Datetime" in data.columns:
             data = data.set_index(pd.to_datetime(data.pop("Datetime"), errors="coerce"))
@@ -50,8 +45,15 @@ def _normalise_frame(frame: pd.DataFrame) -> pd.DataFrame:
         else:
             raise ValueError("OHLC frame must have a DatetimeIndex or Date/Datetime column")
     data = data[~data.index.isna()]
+    # Duplicate source timestamps are a data-integrity failure even when one
+    # duplicate later fails OHLC validation; detect them before row filtering.
     if data.index.has_duplicates:
         raise ValueError("Duplicate market-structure candle timestamps detected.")
+    for name in ("Open", "High", "Low", "Close", "Volume"):
+        if name in data.columns:
+            data[name] = pd.to_numeric(data[name], errors="coerce")
+    data = data.dropna(subset=list(REQUIRED_COLUMNS))
+    data = data[(data["High"] >= data["Low"]) & (data["High"] > 0) & (data["Low"] > 0)]
     return data.sort_index()
 
 
