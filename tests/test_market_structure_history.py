@@ -183,6 +183,23 @@ class IndexHistoryTests(unittest.TestCase):
                     as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST),
                 )
 
+
+    def test_missing_middle_intraday_candles_fail_even_when_final_bar_exists(self):
+        for timeframe in ("ONE_HOUR", "FIFTEEN_MINUTE", "FIVE_MINUTE"):
+            with self.subTest(timeframe=timeframe):
+                rows = full_regular_session_rows()
+                rows[timeframe] = rows[timeframe][:2] + rows[timeframe][3:]
+                api = FakeAPI(rows)
+                with tempfile.TemporaryDirectory() as folder:
+                    client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
+                    label = {"ONE_HOUR": "1h", "FIFTEEN_MINUTE": "15m", "FIVE_MINUTE": "5m"}[timeframe]
+                    with self.assertRaisesRegex(RuntimeError, f"Incomplete {label} session history"):
+                        client.fetch_timeframes(
+                            "NIFTY", "NSE", "123",
+                            session_date=date(2026, 12, 8),
+                            as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST),
+                        )
+
     def test_stale_history_without_previous_session_candle_fails_closed(self):
         api = FakeAPI(rows_for_day(day="2026-12-04", count=2))
         with tempfile.TemporaryDirectory() as folder:
