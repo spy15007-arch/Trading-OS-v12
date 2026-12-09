@@ -43,6 +43,11 @@ def normalize_index_candles(rows: Any) -> pd.DataFrame:
         stamps = stamps.dt.tz_localize(IST, ambiguous="NaT", nonexistent="NaT")
     else:
         stamps = stamps.dt.tz_convert(IST)
+    # Detect conflicting rows before OHLC filtering; otherwise an invalid
+    # duplicate could be dropped and the remaining row accepted silently.
+    valid_stamps = stamps.dropna()
+    if valid_stamps.duplicated().any():
+        raise ValueError("Duplicate historical candle timestamps detected.")
     frame.index = pd.DatetimeIndex(stamps, name="Datetime")
     frame = frame.loc[frame.index.notna()]
     for column in OHLCV:
