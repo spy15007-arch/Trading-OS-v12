@@ -115,6 +115,22 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(result[0]["high"], 100.5)
         self.assertIn("not a breakout signal", result[0]["basis"])
 
+
+    def test_merged_consolidation_candidate_counts_unique_bars(self):
+        index = pd.date_range("2026-12-08 09:15", periods=15, freq="5min", tz=IST)
+        frame = pd.DataFrame({
+            "Open": [100.0] * 15,
+            "High": [100.5] * 15,
+            "Low": [99.5] * 15,
+            "Close": [100.0] * 15,
+            "Volume": [100] * 15,
+        }, index=index)
+        result = _consolidation_ranges({"5m": frame}, window=10, stride=5)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["bars"], 15)
+        self.assertEqual(result[0]["start_time"], index[0].isoformat())
+        self.assertEqual(result[0]["end_time"], index[-1].isoformat())
+
     def test_resistance_breakout_requires_completed_retest_for_role_reversal(self):
         index = pd.date_range("2026-12-08 09:15", periods=5, freq="5min", tz=IST)
         frame = pd.DataFrame({
