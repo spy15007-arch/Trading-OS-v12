@@ -64,6 +64,16 @@ def _previous_exchange_session(exchange: str, session_date: date) -> date:
     return previous_regular_session(exchange, session_date)
 
 
+def _expected_regular_session_starts(session_date: date) -> dict[str, pd.DatetimeIndex]:
+    """Expected opening timestamps for each complete regular-session interval."""
+    opening = pd.Timestamp(datetime.combine(session_date, clock_time(9, 15))).tz_localize(IST)
+    return {
+        "1h": pd.date_range(opening, periods=6, freq="1h"),
+        "15m": pd.date_range(opening, periods=25, freq="15min"),
+        "5m": pd.date_range(opening, periods=75, freq="5min"),
+    }
+
+
 def _resample(frame: pd.DataFrame, rule: str, *, offset: str = "9h15min") -> pd.DataFrame:
     if frame.empty:
         return pd.DataFrame(columns=list(OHLCV), index=pd.DatetimeIndex([], tz=IST))
@@ -222,11 +232,25 @@ class AngelOneIndexHistoryClient:
             raise ValueError("Previous-session resolver returned an invalid exchange date.")
         native_frames: dict[str, pd.DataFrame] = {}
         sources: dict[str, str] = {}
+        pending_cache_writes: list[tuple[Path, pd.DataFrame]] = []
+        expected_session_starts = _expected_regular_session_starts(expected_previous_session)
         for timeframe, (interval, _minutes, lookback) in NATIVE.items():
             path = self._cache_path(underlying, instrument, timeframe)
             cached = self._read_cache(path)
             cached = cached.loc[[stamp.date() < session_date for stamp in cached.index]]
-            needs_fetch = force_refresh or cached.empty or cached.index[-1].date() < expected_previous_session
+            cached_session_complete = True
+            if timeframe in expected_session_starts:
+                cached_session = cached.loc[
+                    [stamp.date() == expected_previous_session for stamp in cached.index]
+                ]
+                cached_session_complete = pd.DatetimeIndex(cached_session.index).equals(
+                    expected_session_starts[timeframe]
+                )
+            needs_fetch = (
+                force_refresh or cached.empty
+                or cached.index[-1].date() < expected_previous_session
+                or not cached_session_complete
+            )
             if needs_fetch:
                 fresh = self._request(
                     venue, instrument, interval,
@@ -240,7 +264,7 @@ class AngelOneIndexHistoryClient:
                         f"Stale {timeframe} history for {underlying}: expected latest candle "
                         f"on {expected_previous_session.isoformat()}."
                     )
-                self._write_cache(path, merged)
+                pending_cache_writes.append((path, merged))
                 native_frames[timeframe] = merged
                 fresh_is_current = not fresh.empty and fresh.index[-1].date() == expected_previous_session
                 sources[timeframe] = "ANGELONE_HISTORICAL" if fresh_is_current else "CACHE_CURRENT"
@@ -302,12 +326,6 @@ class AngelOneIndexHistoryClient:
         # the session is intact. Index candles are expected at every regular
         # interval; reject gaps and out-of-session rows rather than building
         # market structure from a partially observed session.
-        session_open = datetime.combine(expected_previous_session, clock_time(9, 15))
-        expected_session_starts = {
-            "1h": pd.date_range(pd.Timestamp(session_open).tz_localize(IST), periods=6, freq="1h"),
-            "15m": pd.date_range(pd.Timestamp(session_open).tz_localize(IST), periods=25, freq="15min"),
-            "5m": pd.date_range(pd.Timestamp(session_open).tz_localize(IST), periods=75, freq="5min"),
-        }
         for timeframe, expected_starts in expected_session_starts.items():
             frame = native_frames[timeframe]
             actual_starts = pd.DatetimeIndex(
@@ -333,4 +351,10 @@ class AngelOneIndexHistoryClient:
                 f"Incomplete 4h history for {underlying}: expected final completed "
                 f"session-aligned candle {expected_4h.isoformat()}, got {actual}."
             )
+
+        # Commit refreshed cache files only after every timeframe passes
+        # complete-session validation. A bad partial response must not poison
+        # the cache and suppress a clean retry on the next run.
+        for cache_path, cache_frame in pending_cache_writes:
+            self._write_cache(cache_path, cache_frame)
         return native_frames, sources
