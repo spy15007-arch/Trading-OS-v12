@@ -58,6 +58,16 @@ def _date_for_index(value) -> date:
     return stamp.date()
 
 
+def _timestamp_order_key(value) -> int:
+    """Comparable nanosecond key; naive exchange timestamps are interpreted as IST."""
+    stamp = pd.Timestamp(value)
+    if stamp.tzinfo is None:
+        stamp = stamp.tz_localize(IST)
+    else:
+        stamp = stamp.tz_convert(IST)
+    return stamp.value
+
+
 def calculate_cpr(high: float, low: float, close: float) -> dict:
     """Calculate classic daily CPR from the previous completed session."""
     high, low, close = float(high), float(low), float(close)
@@ -130,7 +140,7 @@ def _cluster_zones(points: list[dict], tolerance_pct: float) -> list[dict]:
                 "status": "ACTIVE",
                 "first_touch_time": (
                     pd.Timestamp(min((p["time"] for p in cluster if p.get("time") is not None),
-                                     key=lambda value: pd.Timestamp(value).value)).isoformat()
+                                     key=_timestamp_order_key)).isoformat()
                     if any(p.get("time") is not None for p in cluster) else None
                 ),
                 "last_touch_time": (
@@ -231,7 +241,7 @@ def _zone_role_reversals(
             frame = _normalise_frame(raw)
             if frame.empty:
                 continue
-            frame = frame.loc[frame.index > start_after]
+            frame = frame.loc[[_timestamp_order_key(value) > _timestamp_order_key(start_after) for value in frame.index]]
             if len(frame) < 2:
                 continue
             closes = frame["Close"].astype(float).tolist()
