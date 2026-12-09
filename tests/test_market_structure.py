@@ -148,8 +148,8 @@ class MarketStructureTests(unittest.TestCase):
         closes = [100.0] * 10 + [100.8] * 5
         frame = pd.DataFrame({
             "Open": closes,
-            "High": [100.6] * 10 + [101.4] * 5,
-            "Low": [99.4] * 10 + [100.2] * 5,
+            "High": [100.2] * 10 + [100.8] * 5,
+            "Low": [99.8] * 10 + [100.4] * 5,
             "Close": closes,
             "Volume": [100] * 15,
         }, index=index)
