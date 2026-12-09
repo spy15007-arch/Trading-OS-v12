@@ -33,6 +33,13 @@ def _normalise_pivots(points: Iterable[dict], timeframe: str) -> list[dict]:
             })
         except (KeyError, TypeError, ValueError):
             continue
+    # An outside candle can qualify as both a swing high and low at the same
+    # timestamp. Such a bar cannot establish chronological wave order, so drop
+    # every pivot at that timestamp rather than inventing a sequence.
+    counts: dict[str, int] = {}
+    for pivot in pivots:
+        counts[pivot["time"]] = counts.get(pivot["time"], 0) + 1
+    pivots = [pivot for pivot in pivots if counts[pivot["time"]] == 1]
     return sorted(pivots, key=lambda item: item["time"])
 
 
