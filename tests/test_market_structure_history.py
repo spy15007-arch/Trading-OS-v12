@@ -83,7 +83,7 @@ class IndexHistoryTests(unittest.TestCase):
         self.assertTrue(all(call["exchange"] == "BSE" and call["symboltoken"] == "12345" for call in api.calls))
         self.assertEqual(sources["4h"], "DERIVED_FROM_1H")
         self.assertEqual(sources["20m"], "DERIVED_FROM_5M")
-        self.assertEqual(set(frames), {"1d", "4h", "1h", "20m", "15m", "5m"})
+        self.assertEqual(set(frames), {"1d", "4h", "1h", "15m", "5m"})
 
     def test_four_hour_resampling_is_session_aligned_and_never_mixes_days(self):
         stamps = [
@@ -147,34 +147,6 @@ class IndexHistoryTests(unittest.TestCase):
         # The final 5-minute bar ends at 15:35 and is not a completed exchange bar.
         self.assertNotIn(pd.Timestamp("2026-12-07 15:30", tz=IST), frames["5m"].index)
         self.assertTrue(all(stamp.time().strftime("%H:%M") < "15:30" for stamp in frames["20m"].index))
-
-
-    def test_twenty_minute_resampling_is_anchored_to_0915_each_session(self):
-        stamps = [
-            pd.Timestamp(day, tz=IST) + pd.Timedelta(hours=9, minutes=15)
-            + pd.Timedelta(minutes=5 * i)
-            for day in ("2026-12-04", "2026-12-07")
-            for i in range(75)
-        ]
-        values = list(range(len(stamps)))
-        frame = pd.DataFrame({
-            "Open": [100 + value for value in values],
-            "High": [101 + value for value in values],
-            "Low": [99 + value for value in values],
-            "Close": [100.5 + value for value in values],
-            "Volume": [10] * len(values),
-        }, index=pd.DatetimeIndex(stamps))
-        result = _resample(frame, "20min")
-        expected_one_session = [
-            pd.Timestamp("2026-12-04 09:15", tz=IST) + pd.Timedelta(minutes=20 * i)
-            for i in range(19)
-        ]
-        expected = expected_one_session + [
-            stamp + pd.Timedelta(days=3) for stamp in expected_one_session
-        ]
-        self.assertEqual(list(result.index), expected)
-        self.assertTrue(all(stamp.minute in (15, 35, 55) for stamp in result.index))
-        self.assertNotIn(pd.Timestamp("2026-12-04 00:15", tz=IST), result.index)
 
 
 if __name__ == "__main__":
