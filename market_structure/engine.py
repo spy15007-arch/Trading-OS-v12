@@ -11,6 +11,8 @@ import os
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Mapping
+
+from .elliott import analyse_elliott_candidates
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -90,9 +92,9 @@ def _swing_points(frame: pd.DataFrame, timeframe: str, window: int = 2) -> list[
         left_h, right_h = highs[i-window:i], highs[i+1:i+window+1]
         left_l, right_l = lows[i-window:i], lows[i+1:i+window+1]
         if highs[i] > max(left_h) and highs[i] >= max(right_h):
-            points.append({"kind": "RESISTANCE", "price": highs[i], "time": dates[i], "timeframe": timeframe})
+            points.append({"kind": "RESISTANCE", "price": highs[i], "time": dates[i], "confirmation_time": dates[i + window], "timeframe": timeframe})
         if lows[i] < min(left_l) and lows[i] <= min(right_l):
-            points.append({"kind": "SUPPORT", "price": lows[i], "time": dates[i], "timeframe": timeframe})
+            points.append({"kind": "SUPPORT", "price": lows[i], "time": dates[i], "confirmation_time": dates[i + window], "timeframe": timeframe})
     return points
 
 
@@ -519,6 +521,7 @@ def build_daily_market_map(
         "channels": _channels(trendlines),
         "fibonacci": _fibonacci_levels(points),
         "swing_points": pivots,
+        "elliott_wave": analyse_elliott_candidates(pivots),
         "timeframes_used": sorted(cleaned, key=lambda x: TIMEFRAME_WEIGHTS[x], reverse=True),
         "warnings": [] if set(TIMEFRAME_WEIGHTS).issubset(cleaned) else [
             "One or more requested timeframes are missing; confidence is limited and the map is not a complete multi-timeframe analysis."
