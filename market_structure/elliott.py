@@ -6,9 +6,20 @@ incomplete structures are explicitly returned as UNCLEAR.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Iterable
 
 SUPPORTED_TIMEFRAMES = ("1d", "4h", "1h")
+
+
+def _parse_confirmed_timestamp(value: object) -> datetime | None:
+    try:
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
+        return None
+    return stamp
 
 
 def _normalise_pivots(points: Iterable[dict], timeframe: str) -> list[dict]:
@@ -22,7 +33,14 @@ def _normalise_pivots(points: Iterable[dict], timeframe: str) -> list[dict]:
             continue
         try:
             price = float(point["price"])
-            if price <= 0:
+            pivot_time = _parse_confirmed_timestamp(point["time"])
+            confirmation_time = _parse_confirmed_timestamp(point["confirmation_time"])
+            if (
+                price <= 0
+                or pivot_time is None
+                or confirmation_time is None
+                or confirmation_time <= pivot_time
+            ):
                 continue
             pivots.append({
                 "kind": point["kind"],
@@ -30,6 +48,8 @@ def _normalise_pivots(points: Iterable[dict], timeframe: str) -> list[dict]:
                 "time": str(point["time"]),
                 "confirmation_time": str(point["confirmation_time"]),
                 "timeframe": timeframe,
+                "_time_order": pivot_time,
+                "_confirmation_order": confirmation_time,
             })
         except (KeyError, TypeError, ValueError):
             continue
@@ -40,7 +60,7 @@ def _normalise_pivots(points: Iterable[dict], timeframe: str) -> list[dict]:
     for pivot in pivots:
         counts[pivot["time"]] = counts.get(pivot["time"], 0) + 1
     pivots = [pivot for pivot in pivots if counts[pivot["time"]] == 1]
-    return sorted(pivots, key=lambda item: item["time"])
+    return sorted(pivots, key=lambda item: item["_time_order"])
 
 
 def _alternating(pivots: list[dict]) -> list[dict]:
@@ -99,7 +119,7 @@ def _validate_impulse(sequence: list[dict]) -> tuple[str, list[dict]] | None:
     labelled = []
     for index, pivot in enumerate(sequence):
         labelled.append({
-            **pivot,
+            **{key: value for key, value in pivot.items() if not key.startswith("_")},
             "wave_label": "0" if index == 0 else str(index),
         })
     return direction, labelled
@@ -132,7 +152,7 @@ def analyse_elliott_candidates(
                 "labels": labels,
                 "start_time": labels[0]["time"],
                 "end_time": labels[-1]["time"],
-                "confirmed_through": max(item["confirmation_time"] for item in labels),
+                "confirmed_through": max(labels, key=lambda item: _parse_confirmed_timestamp(item["confirmation_time"]))["confirmation_time"],
                 "rules_checked": [
                     "wave 2 does not pass wave 1 origin",
                     "wave 3 extends beyond wave 1 and is not the shortest of waves 1, 3 and 5",
