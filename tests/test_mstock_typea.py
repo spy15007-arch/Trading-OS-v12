@@ -5,6 +5,7 @@ import unittest
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from run_mstock_feed import feed_health_status
 from scanner.live.mstock_typea import (
     MStockAPIError,
     MStockTypeAClient,
@@ -327,3 +328,27 @@ class MStockBinaryFrameTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class MStockFeedHealthTests(unittest.TestCase):
+    def test_connected_socket_requires_recent_exchange_ticks(self):
+        now = datetime(2026, 12, 9, 10, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+        self.assertEqual(feed_health_status("CONNECTED", None, now), "WAITING_FOR_TICKS")
+        self.assertEqual(
+            feed_health_status("CONNECTED", "2026-12-09T09:58:30+05:30", now),
+            "STALE",
+        )
+        self.assertEqual(
+            feed_health_status("CONNECTED", "2026-12-09T09:59:30+05:30", now),
+            "RECEIVING",
+        )
+
+    def test_reconnecting_or_invalid_timestamps_never_report_receiving(self):
+        now = datetime(2026, 12, 9, 10, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+        self.assertEqual(feed_health_status("RECONNECTING", None, now), "RECONNECTING")
+        self.assertEqual(feed_health_status("CONNECTED", "not-a-time", now), "TIMESTAMP_INVALID")
+        self.assertEqual(
+            feed_health_status("CONNECTED", "2026-12-09T10:01:00+05:30", now),
+            "TIMESTAMP_INVALID",
+        )
