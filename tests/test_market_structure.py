@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from market_structure.engine import (
-    _channels, _cluster_zones, _fibonacci_levels, _trendlines, build_daily_market_map,
+    _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _trendlines, build_daily_market_map,
     calculate_cpr, save_daily_market_map,
 )
 
@@ -73,6 +73,23 @@ class MarketStructureTests(unittest.TestCase):
             save_daily_market_map(result, path)
             with self.assertRaises(FileExistsError):
                 save_daily_market_map(result, path)
+
+    def test_consolidation_detector_marks_only_compressed_ranges_as_candidates(self):
+        index = pd.date_range("2026-12-01 09:15", periods=20, freq="5min", tz=IST)
+        highs = [101.0] * 10 + [110.0] * 10
+        lows = [99.0] * 10 + [90.0] * 10
+        closes = [100.0] * 20
+        frame = pd.DataFrame({
+            "Open": closes, "High": highs, "Low": lows,
+            "Close": closes, "Volume": [100] * 20,
+        }, index=index)
+        result = _consolidation_ranges({"5m": frame})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["timeframe"], "5m")
+        self.assertEqual(result[0]["status"], "CONSOLIDATION_CANDIDATE")
+        self.assertEqual(result[0]["low"], 99.0)
+        self.assertEqual(result[0]["high"], 101.0)
+        self.assertIn("not a breakout signal", result[0]["basis"])
 
     def test_fibonacci_requires_ordered_opposite_swing_anchors(self):
         points = [
