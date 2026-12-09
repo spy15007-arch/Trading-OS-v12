@@ -73,11 +73,11 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             client = FakeHistoryClient(make_frames())
             store = MarketMapStore(Path(folder))
-            first = generate_preopen_market_map(
+            first = run_preopen(
                 client, store, symbol="BANKNIFTY", exchange="NSE", token="123",
                 session_date=SESSION, generated_at=GENERATED,
             )
-            second = generate_preopen_market_map(
+            second = run_preopen(
                 client, store, symbol="BANKNIFTY", exchange="NSE", token="123",
                 session_date=SESSION, generated_at=GENERATED,
             )
@@ -95,7 +95,7 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             store = WinnerStore(Path(folder))
-            result = generate_preopen_market_map(
+            result = run_preopen(
                 FakeHistoryClient(make_frames()), store,
                 symbol="NIFTY", exchange="NSE", token="999",
                 session_date=SESSION, generated_at=GENERATED,
@@ -109,7 +109,7 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
             del frames["15m"]
             store = MarketMapStore(Path(folder))
             with self.assertRaisesRegex(MarketMapGenerationError, "missing timeframes: 15m"):
-                generate_preopen_market_map(
+                run_preopen(
                     FakeHistoryClient(frames), store, symbol="SENSEX", exchange="BSE", token="456",
                     session_date=SESSION, generated_at=GENERATED,
                 )
@@ -121,7 +121,7 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
             frames["5m"] = frames["5m"].iloc[:10]
             store = MarketMapStore(Path(folder))
             with self.assertRaisesRegex(MarketMapGenerationError, "5m=10"):
-                generate_preopen_market_map(
+                run_preopen(
                     FakeHistoryClient(frames), store, symbol="NIFTY", exchange="NSE", token="999",
                     session_date=SESSION, generated_at=GENERATED,
                 )
@@ -144,7 +144,7 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
     def test_rejects_vix_as_underlying(self):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(ValueError, "Unsupported index underlying"):
-                generate_preopen_market_map(
+                run_preopen(
                     FakeHistoryClient(make_frames()), MarketMapStore(Path(folder)),
                     symbol="INDIA VIX", exchange="NSE", token="999",
                     session_date=SESSION, generated_at=GENERATED,
