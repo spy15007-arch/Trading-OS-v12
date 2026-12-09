@@ -85,6 +85,7 @@ class AngelOneIndexHistoryClient:
         self,
         api: Any,
         *,
+        token_symbols: Mapping[str, str],
         cache_dir: str | Path | None = None,
         min_request_interval_seconds: float = 1.5,
         sleep: Callable[[float], None] = time.sleep,
@@ -94,6 +95,14 @@ class AngelOneIndexHistoryClient:
             raise TypeError("api must expose SmartAPI getCandleData().")
         if min_request_interval_seconds < 1.5:
             raise ValueError("Historical requests must be at least 1.5 seconds apart.")
+        if not token_symbols:
+            raise ValueError("A verified Angel One instrument-master token map is required.")
+        self.token_symbols = {
+            str(token).strip(): str(name).strip().upper()
+            for token, name in token_symbols.items()
+        }
+        if any(not token.isdigit() for token in self.token_symbols):
+            raise ValueError("Instrument-master token map contains a non-numeric token.")
         self.api = api
         self.cache_dir = Path(cache_dir) if cache_dir else (
             Path.home() / ".trading_intelligence" / "angelone_index_history"
@@ -175,6 +184,8 @@ class AngelOneIndexHistoryClient:
     ) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
         """Return completed bars strictly before the session date and source labels."""
         underlying, venue, instrument = self._identity(symbol, exchange, token)
+        if self.token_symbols.get(instrument) != underlying:
+            raise ValueError("Index token does not resolve to the requested underlying in the instrument master.")
         if as_of.tzinfo is None or as_of.utcoffset() is None:
             raise ValueError("as_of must be timezone-aware.")
         local_as_of = as_of.astimezone(IST)
