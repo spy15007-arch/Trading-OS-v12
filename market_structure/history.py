@@ -298,6 +298,31 @@ class AngelOneIndexHistoryClient:
                     f"Incomplete {timeframe} history for {underlying}: expected final "
                     f"completed candle {expected_stamp.isoformat()}, got {actual}."
                 )
+        # A correct final timestamp alone does not prove that the middle of
+        # the session is intact. Index candles are expected at every regular
+        # interval; reject gaps and out-of-session rows rather than building
+        # market structure from a partially observed session.
+        session_open = datetime.combine(expected_previous_session, clock_time(9, 15))
+        expected_session_starts = {
+            "1h": pd.date_range(pd.Timestamp(session_open).tz_localize(IST), periods=6, freq="1h"),
+            "15m": pd.date_range(pd.Timestamp(session_open).tz_localize(IST), periods=25, freq="15min"),
+            "5m": pd.date_range(pd.Timestamp(session_open).tz_localize(IST), periods=75, freq="5min"),
+        }
+        for timeframe, expected_starts in expected_session_starts.items():
+            frame = native_frames[timeframe]
+            actual_starts = pd.DatetimeIndex(
+                frame.index[[stamp.date() == expected_previous_session for stamp in frame.index]]
+            )
+            if not actual_starts.equals(expected_starts):
+                missing = expected_starts.difference(actual_starts)
+                unexpected = actual_starts.difference(expected_starts)
+                raise RuntimeError(
+                    f"Incomplete {timeframe} session history for {underlying}: "
+                    f"expected {len(expected_starts)} regular-session candles, "
+                    f"got {len(actual_starts)}; missing={len(missing)}, "
+                    f"unexpected={len(unexpected)}."
+                )
+
         expected_4h = pd.Timestamp(
             datetime.combine(expected_previous_session, clock_time(9, 15))
         ).tz_localize(IST)
