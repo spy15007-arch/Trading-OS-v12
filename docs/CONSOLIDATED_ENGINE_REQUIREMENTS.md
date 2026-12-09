@@ -48,7 +48,7 @@ Target visual reference: user's previously shared Gold Spot/US Dollar chart with
 - Trendlines/channels must be anchored to confirmed swing points and explain their evidence. Avoid repainting. Distinguish active, tested, weakening, broken, and invalidated zones.
 - Show zone boundaries, source timeframes, confluence evidence, age/touches, distance from current price, and a calibrated evidence score. A score is not a probability or guarantee.
 - Keep a separate live layer for price, completed-candle indicators, EMA support/resistance, volume and momentum. Live indicators may update without moving the locked daily map.
-- Elliott Wave may be an optional secondary analysis only. Show alternate counts or "unclear" when ambiguous; never base a high-confidence trade solely on wave counting.
+- Elliott Wave must be included as an optional, selectable overlay on the main price chart (not forced on by default). Show wave labels and degree/context only when the swing structure supports a defensible count; show alternate counts or "unclear" when ambiguous. Keep labels readable and non-overlapping, distinguish confirmed/working counts from speculative alternatives, and never base a high-confidence trade solely on Elliott Wave counting.
 
 ## 5. Strategy and market-analysis integration
 - Buying and selling may consume the same validated daily market-structure map, but retain independent strategy decisions, risk rules, ledgers, and reports.
