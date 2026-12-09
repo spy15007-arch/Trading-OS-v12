@@ -168,7 +168,11 @@ def build_market_structure_figure(
             x=[pd.Timestamp(a["time"]), pd.Timestamp(b["time"])],
             y=[float(a["price"]), float(b["price"])],
             mode="lines", name=f'{line.get("timeframe", "")} {line.get("role", "")} {status}',
-            line={"dash": "solid" if status == "CONFIRMED_THREE_TOUCH" else "dash", "width": 1.5},
+            line={
+                "dash": "solid" if status == "CONFIRMED_THREE_TOUCH"
+                else "dot" if status == "INVALIDATED" else "dash",
+                "width": 1.5,
+            },
             hovertemplate="%{x}<br>%{y:.2f}<extra>%{fullData.name}</extra>",
         ))
 
