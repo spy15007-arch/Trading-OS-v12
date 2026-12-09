@@ -354,7 +354,7 @@ def _zone_reaction_markers(
     return events
 
 
-def _trendlines(points: list[dict]) -> list[dict]:
+def _trendlines(points: list[dict], frames: Mapping[str, pd.DataFrame] | None = None) -> list[dict]:
     lines = []
     for timeframe in ("1d", "4h", "1h", "15m", "5m"):
         for kind in ("SUPPORT", "RESISTANCE"):
@@ -371,10 +371,27 @@ def _trendlines(points: list[dict]) -> list[dict]:
             tolerance = max(abs(float(first["price"])), abs(float(last["price"]))) * 0.003
             touches = 0
             for point in selected:
-                x = pd.Timestamp(point["time"]).value
+                x = _timestamp_order_key(point["time"])
                 projected = float(first["price"]) + slope * (x - x1)
                 if abs(float(point["price"]) - projected) <= tolerance:
                     touches += 1
+            violations = []
+            frame = _normalise_frame(frames[timeframe]) if frames and timeframe in frames else None
+            if frame is not None and not frame.empty:
+                for stamp, candle in frame.iterrows():
+                    x = _timestamp_order_key(stamp)
+                    if x < x1:
+                        continue
+                    projected = float(first["price"]) + slope * (x - x1)
+                    close = float(candle["Close"])
+                    broken = close < projected - tolerance if kind == "SUPPORT" else close > projected + tolerance
+                    if broken:
+                        violations.append(pd.Timestamp(stamp).isoformat())
+            status = (
+                "INVALIDATED" if violations
+                else "CONFIRMED_THREE_TOUCH" if touches >= 3
+                else "CANDIDATE_TWO_ANCHOR"
+            )
             lines.append({
                 "timeframe": timeframe,
                 "kind": "ASCENDING" if slope > 0 else "DESCENDING" if slope < 0 else "FLAT",
@@ -383,7 +400,10 @@ def _trendlines(points: list[dict]) -> list[dict]:
                 "anchor_2": {"time": pd.Timestamp(last["time"]).isoformat(), "price": round(float(last["price"]), 4)},
                 "slope_per_day": round(slope * 86_400_000_000_000, 6),
                 "confirmed_swings": touches,
-                "status": "CONFIRMED_THREE_TOUCH" if touches >= 3 else "CANDIDATE_TWO_ANCHOR",
+                "status": status,
+                "violation_count": len(violations),
+                "first_violation_time": violations[0] if violations else None,
+                "validation_basis": "completed candle closes must not break the projected support/resistance line",
                 "touch_tolerance_pct": 0.3,
             })
     return lines
@@ -550,7 +570,7 @@ def build_daily_market_map(
     for timeframe, frame in cleaned.items():
         points.extend(_swing_points(frame, timeframe))
     zones = _cluster_zones(points, tolerance_pct)
-    trendlines = _trendlines(points)
+    trendlines = _trendlines(points, cleaned)
     pivots = []
     for point in points:
         pivots.append({**point, "time": pd.Timestamp(point["time"]).isoformat(), "confirmation_time": pd.Timestamp(point["confirmation_time"]).isoformat(), "price": round(float(point["price"]), 4)})
