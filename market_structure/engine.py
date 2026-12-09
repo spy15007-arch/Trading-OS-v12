@@ -410,6 +410,27 @@ def _channels(trendlines: list[dict]) -> list[dict]:
     return channels
 
 
+def _historical_extremes(daily: pd.DataFrame) -> dict:
+    """Report observed-window extremes without mislabelling a limited lookback as ATH/ATL."""
+    if daily is None or daily.empty:
+        return {
+            "ath": None, "atl": None, "status": "INSUFFICIENT_HISTORY",
+            "observed_high": None, "observed_low": None,
+            "history_start": None, "history_end": None,
+            "note": "No reliable daily history is available; ATH/ATL are withheld.",
+        }
+    return {
+        "ath": None,
+        "atl": None,
+        "status": "INSUFFICIENT_HISTORY",
+        "observed_high": round(float(daily["High"].max()), 4),
+        "observed_low": round(float(daily["Low"].min()), 4),
+        "history_start": _date_for_index(daily.index[0]).isoformat(),
+        "history_end": _date_for_index(daily.index[-1]).isoformat(),
+        "note": "Observed high/low cover only the available historical window, not verified listing-to-date history; ATH/ATL are withheld.",
+    }
+
+
 def build_daily_market_map(
     frames: Mapping[str, pd.DataFrame],
     session_date: date | str,
@@ -480,6 +501,7 @@ def build_daily_market_map(
             "pdl": round(float(prev["Low"]), 4),
         },
         "previous_week": {"pwh": round(prev_week_high, 4), "pwl": round(prev_week_low, 4)},
+        "historical_extremes": _historical_extremes(daily),
         "cpr": calculate_cpr(float(prev["High"]), float(prev["Low"]), latest_close),
         "zones": zones,
         "role_reversals": _zone_role_reversals(cleaned, zones),
