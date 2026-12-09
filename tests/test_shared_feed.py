@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from scanner.live.candles import supported_index_spot_tokens
+from scanner.live.candles import CandleBuilder, supported_index_spot_tokens
 from scanner.live.angelone import (
     build_index_spot_token_map,
     build_index_futures_token_map,
@@ -51,6 +54,36 @@ class SharedFeedMappingTests(unittest.TestCase):
                 1: {"99926000": "NIFTY", "99926001": "NIFTY", "99926009": "BANKNIFTY"},
                 3: {"99919000": "SENSEX"},
             })
+
+    def test_index_spot_builder_processes_ticks_and_persists_csv(self):
+        ist = ZoneInfo("Asia/Kolkata")
+        stamp = datetime(2026, 12, 9, 9, 16, 10, tzinfo=ist)
+        builder = CandleBuilder({"99926000": "NIFTY"})
+        tick = {
+            "token": "99926000",
+            "exchange_timestamp": int(stamp.timestamp() * 1000),
+            "last_traded_price": 2600010,
+            "volume_trade_for_the_day": 100,
+            "last_traded_quantity": 10,
+        }
+        self.assertTrue(builder.process_tick(tick))
+        later = dict(tick)
+        later["exchange_timestamp"] = int((stamp.replace(second=20)).timestamp() * 1000)
+        later["last_traded_price"] = 2600510
+        later["volume_trade_for_the_day"] = 125
+        self.assertTrue(builder.process_tick(later))
+        self.assertFalse(builder.process_tick(tick))
+        with tempfile.TemporaryDirectory() as folder:
+            path = builder.save_csv(Path(folder) / "index_5m.csv")
+            import pandas as pd
+            frame = pd.read_csv(path)
+        self.assertEqual(len(frame), 1)
+        self.assertEqual(frame.iloc[0]["symbol"], "NIFTY")
+        self.assertEqual(frame.iloc[0]["open"], 26000.10)
+        self.assertEqual(frame.iloc[0]["high"], 26005.10)
+        self.assertEqual(frame.iloc[0]["close"], 26005.10)
+        self.assertEqual(frame.iloc[0]["volume"], 125)
+        self.assertEqual(frame.iloc[0]["tick_count"], 2)
 
     def test_resolves_all_four_shared_index_spot_tokens_from_master(self):
         result = build_index_spot_token_map(self.records)
