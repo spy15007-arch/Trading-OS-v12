@@ -1,6 +1,6 @@
 import tempfile
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,6 +26,10 @@ class FakeAPI:
 
 
 def history_client(api, *, symbol="NIFTY", token="123", **kwargs):
+    kwargs.setdefault(
+        "previous_session_resolver",
+        lambda exchange, session_date: session_date - timedelta(days=1),
+    )
     return AngelOneIndexHistoryClient(
         api, token_symbols={str(token): symbol}, **kwargs
     )
@@ -134,6 +138,18 @@ class IndexHistoryTests(unittest.TestCase):
                 as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
         self.assertEqual(len(api.calls), 4)
         self.assertTrue(all(value >= 1.5 for value in sleeps))
+
+
+    def test_stale_history_without_previous_session_candle_fails_closed(self):
+        api = FakeAPI(rows_for_day(day="2026-12-04", count=2))
+        with tempfile.TemporaryDirectory() as folder:
+            client = history_client(api, token="123", cache_dir=folder)
+            with self.assertRaisesRegex(RuntimeError, "Stale 1d history"):
+                client.fetch_timeframes(
+                    "NIFTY", "NSE", "123",
+                    session_date=date(2026, 12, 8),
+                    as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST),
+                )
 
     def test_cached_history_avoids_repeat_requests(self):
         api = FakeAPI(rows_for_day(count=2))
