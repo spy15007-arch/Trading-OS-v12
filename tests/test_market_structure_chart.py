@@ -78,6 +78,23 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertFalse(any("Fib ext" in str(value) for value in default_text))
         self.assertTrue(any("Fib ext 1.618" in str(value) for value in extended_text))
 
+    def test_calculates_missing_ema_5_20_50_from_close(self):
+        index = pd.date_range("2026-12-08 09:15", periods=60, freq="5min", tz=IST)
+        close = pd.Series([100 + i * 0.25 for i in range(60)], index=index)
+        candles = pd.DataFrame({
+            "Open": close - 0.1,
+            "High": close + 0.5,
+            "Low": close - 0.5,
+            "Close": close,
+        }, index=index)
+        figure = build_market_structure_figure(candles, self.market_map)
+        traces = {trace.name: trace for trace in figure.data}
+        for name in ("EMA_5", "EMA_20", "EMA_50"):
+            self.assertIn(name, traces)
+            self.assertEqual(len(traces[name].y), 60)
+        self.assertTrue(pd.isna(traces["EMA_50"].y[0]))
+        self.assertFalse(pd.isna(traces["EMA_50"].y[-1]))
+
     def test_refuses_unlocked_map(self):
         invalid = dict(self.market_map)
         invalid["locked_for_session"] = False
