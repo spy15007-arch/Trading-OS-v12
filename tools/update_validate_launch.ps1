@@ -101,28 +101,32 @@ foreach ($project in $projects) {
 }
 
 Write-Host ""
-Write-Host "===== FETCH AND FAST-FORWARD UPDATE =====" -ForegroundColor Cyan
+Write-Host "===== FETCH AND VERIFY ALL REMOTE BRANCHES =====" -ForegroundColor Cyan
 foreach ($project in $projects) {
     $refspec = "+refs/heads/$($project.Branch):refs/remotes/origin/$($project.Branch)"
     Invoke-Git -Directory $project.Path -GitArguments @("fetch", "origin", $refspec) | Out-Null
-    $remoteRef = "origin/$($project.Branch)"
-    $localHead = Invoke-Git -Directory $project.Path -GitArguments @("rev-parse", "HEAD")
-    $remoteHead = Invoke-Git -Directory $project.Path -GitArguments @("rev-parse", $remoteRef)
+    $project.RemoteRef = "origin/$($project.Branch)"
+    $project.LocalHead = Invoke-Git -Directory $project.Path -GitArguments @("rev-parse", "HEAD")
+    $project.RemoteHead = Invoke-Git -Directory $project.Path -GitArguments @("rev-parse", $project.RemoteRef)
 
-    & git -C $project.Path merge-base --is-ancestor $localHead $remoteHead
+    & git -C $project.Path merge-base --is-ancestor $project.LocalHead $project.RemoteHead
     if ($LASTEXITCODE -ne 0) {
-        throw "$($project.Name): local HEAD is not an ancestor of $remoteRef. Refusing rebase, reset, or force update."
+        throw "$($project.Name): local HEAD is not an ancestor of $($project.RemoteRef). Refusing rebase, reset, or force update."
     }
+    Write-Host "$($project.Name): remote branch verified." -ForegroundColor Green
+}
 
-    if ($localHead -ne $remoteHead) {
-        Invoke-Git -Directory $project.Path -GitArguments @("merge", "--ff-only", $remoteRef) | Out-Null
-        Write-Host "$($project.Name): fast-forwarded to $remoteHead." -ForegroundColor Green
+Write-Host ""
+Write-Host "===== FAST-FORWARD UPDATE ALL CHECKOUTS =====" -ForegroundColor Cyan
+foreach ($project in $projects) {
+    if ($project.LocalHead -ne $project.RemoteHead) {
+        Invoke-Git -Directory $project.Path -GitArguments @("merge", "--ff-only", $project.RemoteRef) | Out-Null
+        Write-Host "$($project.Name): fast-forwarded to $($project.RemoteHead)." -ForegroundColor Green
     }
     else {
         Write-Host "$($project.Name): already current." -ForegroundColor Green
     }
 }
-
 Write-Host ""
 Write-Host "===== LOCAL COMPILE AND TEST VALIDATION =====" -ForegroundColor Cyan
 foreach ($project in $projects) {
