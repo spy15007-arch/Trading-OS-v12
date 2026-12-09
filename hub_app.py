@@ -382,7 +382,11 @@ def main() -> None:
         )
     @st.fragment(run_every=5)
     def render_live_index_chart() -> None:
-        chart_map = map_status[chart_symbol]
+        # Refresh the immutable map lookup inside the fragment so a map
+        # generated after the dashboard first opened becomes visible without
+        # requiring a full-page rerun.
+        live_map_status = read_market_map_status()
+        chart_map = live_map_status[chart_symbol]
         if chart_map.get("status") != "LOCKED":
             st.warning(
                 f"{chart_symbol}: no valid locked pre-open map for today's session. "
