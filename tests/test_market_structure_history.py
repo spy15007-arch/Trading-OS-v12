@@ -83,6 +83,16 @@ class IndexHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate historical candle timestamps"):
             normalize_index_candles(rows)
 
+
+
+    def test_normalize_rejects_duplicate_timestamp_when_one_ohlc_row_is_invalid(self):
+        rows = rows_for_day(count=1)
+        invalid_duplicate = list(rows[0])
+        invalid_duplicate[2] = invalid_duplicate[1] - 1
+        rows.append(invalid_duplicate)
+        with self.assertRaisesRegex(ValueError, "Duplicate historical candle timestamps"):
+            normalize_index_candles(rows)
+
     def test_normalize_rejects_invalid_ohlc_and_negative_volume(self):
         rows = [
             ["2026-12-07T09:15:00+05:30", 100, 99, 98, 101, 10],
