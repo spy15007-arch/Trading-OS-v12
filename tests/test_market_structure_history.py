@@ -123,6 +123,20 @@ class IndexHistoryTests(unittest.TestCase):
         self.assertEqual(result["High"].tolist(), [104, 204])
         self.assertEqual(result["Volume"].tolist(), [40, 40])
 
+    def test_four_hour_resampling_rejects_a_bucket_with_a_missing_hour(self):
+        stamps = pd.date_range(
+            "2026-12-07 09:15", periods=4, freq="1h", tz=IST
+        ).delete(2)
+        frame = pd.DataFrame({
+            "Open": [100, 101, 103],
+            "High": [101, 102, 104],
+            "Low": [99, 100, 102],
+            "Close": [100.5, 101.5, 103.5],
+            "Volume": [10, 10, 10],
+        }, index=stamps)
+        result = _resample(frame, "4h")
+        self.assertTrue(result.empty)
+
     def test_rate_pacing_is_at_least_one_point_five_seconds(self):
         now = [0.0]
         sleeps = []
