@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from market_structure.engine import (
-    _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _trendlines, _zone_role_reversals, build_daily_market_map,
+    _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _trendlines, _zone_reaction_markers, _zone_role_reversals, build_daily_market_map,
     calculate_cpr, save_daily_market_map,
 )
 
@@ -141,6 +141,40 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]["status"], "BREAKOUT_AWAITING_RETEST")
         self.assertEqual(events[0]["break_time"], index[1].isoformat())
+
+
+    def test_zone_reaction_markers_require_completed_rejection_and_keep_latest(self):
+        index = pd.date_range("2026-12-08 09:15", periods=4, freq="5min", tz=IST)
+        frame = pd.DataFrame({
+            "Open": [101, 101, 100, 101],
+            "High": [102, 101.5, 102, 103],
+            "Low": [100, 99.5, 99.2, 101],
+            "Close": [101, 100.5, 100.8, 102],
+        }, index=index)
+        support = {
+            "kind": "SUPPORT", "low": 99.0, "high": 100.0,
+            "last_touch_time": index[0].isoformat(),
+        }
+        markers = _zone_reaction_markers({"5m": frame}, [support])
+        self.assertEqual(len(markers), 1)
+        self.assertEqual(markers[0]["direction"], "BULLISH_REJECTION")
+        self.assertEqual(markers[0]["status"], "REACTION_CANDIDATE")
+        self.assertEqual(markers[0]["time"], index[2].isoformat())
+
+    def test_resistance_reaction_requires_close_below_zone(self):
+        index = pd.date_range("2026-12-08 09:15", periods=3, freq="5min", tz=IST)
+        frame = pd.DataFrame({
+            "Open": [109, 110, 111], "High": [109.5, 110.8, 112],
+            "Low": [108, 109.5, 110.5], "Close": [109, 109.7, 111],
+        }, index=index)
+        resistance = {
+            "kind": "RESISTANCE", "low": 110.0, "high": 111.0,
+            "last_touch_time": index[0].isoformat(),
+        }
+        markers = _zone_reaction_markers({"5m": frame}, [resistance])
+        self.assertEqual(len(markers), 1)
+        self.assertEqual(markers[0]["direction"], "BEARISH_REJECTION")
+        self.assertEqual(markers[0]["time"], index[1].isoformat())
 
     def test_breakout_without_retest_remains_unconfirmed(self):
         index = pd.date_range("2026-12-08 09:15", periods=3, freq="5min", tz=IST)
