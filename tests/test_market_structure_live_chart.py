@@ -74,7 +74,7 @@ class LiveIndexChartTests(unittest.TestCase):
             read_live_index_candles(
                 self.path, "NIFTY", DAY,
                 datetime(2026, 12, 9, 9, 25, tzinfo=IST),
-                expected_token="99926000",
+                expected_token="99926009",
             )
 
     def test_rejects_non_numeric_expected_token(self):
