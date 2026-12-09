@@ -49,8 +49,10 @@ def _normalise_frame(frame: pd.DataFrame) -> pd.DataFrame:
             data = data.set_index(pd.to_datetime(data.pop("Date"), errors="coerce"))
         else:
             raise ValueError("OHLC frame must have a DatetimeIndex or Date/Datetime column")
-    data = data[~data.index.isna()].sort_index()
-    return data[~data.index.duplicated(keep="last")]
+    data = data[~data.index.isna()]
+    if data.index.has_duplicates:
+        raise ValueError("Duplicate market-structure candle timestamps detected.")
+    return data.sort_index()
 
 
 def _date_for_index(value) -> date:
