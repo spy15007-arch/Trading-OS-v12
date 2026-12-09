@@ -134,6 +134,18 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertEqual(list(wave_traces[0].text), ["(0)", "(1)", "(2)", "(3)", "(4)", "(5)"])
 
 
+
+    def test_zone_annotation_shows_confirmed_role_reversal(self):
+        market_map = dict(self.market_map)
+        market_map["zones"] = [dict(self.market_map["zones"][0])]
+        market_map["zones"][0].update({
+            "role_reversal_status": "CONFIRMED_ROLE_REVERSAL",
+            "current_role": "RESISTANCE",
+        })
+        figure = build_market_structure_figure(self.candles, market_map)
+        labels = [str(item.text) for item in figure.layout.annotations]
+        self.assertTrue(any("SUPPORT → RESISTANCE" in label for label in labels))
+
     def test_renders_zone_reaction_candidate_arrows(self):
         market_map = dict(self.market_map)
         market_map["reaction_markers"] = [{
