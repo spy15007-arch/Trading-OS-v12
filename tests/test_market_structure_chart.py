@@ -63,6 +63,7 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertIn("Confirmed swing points", names)
         self.assertTrue(any("CONFIRMED_THREE_TOUCH" in name for name in names))
         self.assertTrue(any(shape.type == "rect" for shape in figure.layout.shapes))
+        self.assertTrue(any("Range candidate" in str(item.text) for item in figure.layout.annotations))
         self.assertIn("locked", figure.layout.title.text)
 
     def test_fibonacci_extensions_are_opt_in_to_keep_chart_clean(self):
