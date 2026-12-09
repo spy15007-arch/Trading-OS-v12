@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 IST = ZoneInfo("Asia/Kolkata")
-TIMEFRAME_WEIGHTS = {"1d": 6, "4h": 5, "1h": 4, "20m": 3, "15m": 2, "5m": 1}
+TIMEFRAME_WEIGHTS = {"1d": 6, "4h": 5, "1h": 4, "15m": 2, "5m": 1}
 REQUIRED_COLUMNS = ("High", "Low", "Close")
 
 
