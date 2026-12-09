@@ -64,9 +64,16 @@ def build_market_structure_figure(
             y0=float(zone["low"]), y1=float(zone["high"]),
             line={"width": 0}, fillcolor=color, layer="below",
         )
+        reversal_state = zone.get("role_reversal_status", "NONE")
+        if reversal_state == "CONFIRMED_ROLE_REVERSAL":
+            zone_label = f'{zone.get("kind", "ZONE")} → {zone.get("current_role", "ROLE REVERSED")} · confirmed'
+        elif reversal_state == "BREAKOUT_AWAITING_RETEST":
+            zone_label = f'{zone.get("kind", "ZONE")} · breakout awaiting retest'
+        else:
+            zone_label = f'{zone.get("kind", "ZONE")} · {zone.get("evidence_label", "unrated")}'
         figure.add_annotation(
             x=x_end, y=float(zone["mid"]), xref="x", yref="y",
-            text=f'{zone.get("kind", "ZONE")} · {zone.get("evidence_label", "unrated")}',
+            text=zone_label,
             showarrow=False, xanchor="right", yanchor="bottom",
             font={"size": 9},
         )
