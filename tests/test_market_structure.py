@@ -85,6 +85,10 @@ class MarketStructureTests(unittest.TestCase):
         levels = {item["ratio"]: item["price"] for item in result[0]["retracements"]}
         self.assertEqual(levels[0.5], 110.0)
         self.assertEqual(levels[0.618], 107.64)
+        extensions = {item["ratio"]: item["price"] for item in result[0]["extensions"]}
+        self.assertEqual(extensions[1.272], 125.44)
+        self.assertEqual(extensions[1.618], 132.36)
+        self.assertEqual(extensions[2.0], 140.0)
 
     def test_fibonacci_does_not_invent_levels_without_opposite_swings(self):
         points = [
