@@ -50,6 +50,33 @@ def now_ist() -> datetime:
     return datetime.now(IST)
 
 
+def feed_health_status(
+    connection: str,
+    last_tick_ist: str | None,
+    now: datetime,
+    *,
+    stale_after_seconds: int = 120,
+) -> str:
+    """Distinguish socket state from actual exchange-tick freshness."""
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("Feed health clock must be timezone-aware.")
+    state = str(connection).strip().upper()
+    if state != "CONNECTED":
+        return state or "DISCONNECTED"
+    if not last_tick_ist:
+        return "WAITING_FOR_TICKS"
+    try:
+        last_tick = datetime.fromisoformat(str(last_tick_ist))
+        if last_tick.tzinfo is None or last_tick.utcoffset() is None:
+            return "TIMESTAMP_INVALID"
+        age = (now.astimezone(IST) - last_tick.astimezone(IST)).total_seconds()
+    except (TypeError, ValueError, OverflowError):
+        return "TIMESTAMP_INVALID"
+    if age < -5:
+        return "TIMESTAMP_INVALID"
+    return "STALE" if age > stale_after_seconds else "RECEIVING"
+
+
 def write_json_atomic(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -193,12 +220,16 @@ def main() -> int:
     last_candle_save = 0.0
 
     def status_payload() -> dict:
+        stamp = now_ist()
         with state_lock:
+            health = feed_health_status(
+                state["connection"], state["last_tick_ist"], stamp
+            )
             return {
                 "provider": "MSTOCK_TYPEA",
                 "feed_type": "WEBSOCKET_FULL",
                 "connection": state["connection"],
-                "status": state["connection"],
+                "status": health,
                 "error": state["error"],
                 "reconnect_attempts": state["reconnect_attempts"],
                 "tick_count": state["tick_count"],
@@ -213,7 +244,7 @@ def main() -> int:
                 "index_tokens": index_tokens,
                 "futures_tokens": futures_tokens,
                 "last_tick_ist": state["last_tick_ist"],
-                "updated_at_ist": now_ist().isoformat(),
+                "updated_at_ist": stamp.isoformat(),
                 "shared_feed": False,
                 "broker_order_placement": "DISABLED",
                 "market_data": "READ_ONLY",
