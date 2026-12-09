@@ -91,6 +91,36 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertTrue(any("CONFIRMED_ROLE_REVERSAL" in name for name in names))
         self.assertTrue(any("retest confirmed" in name for name in names))
 
+
+    def test_elliott_overlay_is_off_by_default_and_selectable(self):
+        market_map = dict(self.market_map)
+        labels = []
+        base = pd.Timestamp("2026-12-08 09:15", tz=IST)
+        for index, (price, label) in enumerate(zip(
+            [100, 110, 104, 125, 115, 132], ["0", "1", "2", "3", "4", "5"]
+        )):
+            stamp = base + pd.Timedelta(minutes=index * 5)
+            labels.append({
+                "time": stamp.isoformat(), "price": price, "wave_label": label,
+                "confirmation_time": (stamp + pd.Timedelta(minutes=10)).isoformat(),
+            })
+        market_map["elliott_wave"] = {
+            "timeframes": {
+                "1d": {
+                    "status": "CANDIDATE",
+                    "candidates": [{"direction": "BULLISH", "labels": labels}],
+                }
+            }
+        }
+        default_figure = build_market_structure_figure(self.candles, market_map)
+        visible_figure = build_market_structure_figure(
+            self.candles, market_map, show_elliott_wave=True
+        )
+        self.assertFalse(any("Elliott" in trace.name for trace in default_figure.data))
+        wave_traces = [trace for trace in visible_figure.data if "Elliott" in trace.name]
+        self.assertEqual(len(wave_traces), 1)
+        self.assertEqual(list(wave_traces[0].text), ["(0)", "(1)", "(2)", "(3)", "(4)", "(5)"])
+
     def test_calculates_missing_ema_5_20_50_from_close(self):
         index = pd.date_range("2026-12-08 09:15", periods=60, freq="5min", tz=IST)
         close = pd.Series([100 + i * 0.25 for i in range(60)], index=index)
