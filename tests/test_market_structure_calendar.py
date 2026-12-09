@@ -3,7 +3,7 @@ from datetime import date
 
 import pandas as pd
 
-from market_structure.calendar import regular_session_status
+from market_structure.calendar import previous_regular_session, regular_session_status
 
 
 class FakeCalendar:
@@ -51,6 +51,27 @@ class MarketCalendarTests(unittest.TestCase):
             "BSE", date(2026, 12, 8), calendar_factory=self.factory_for(schedule)
         )
         self.assertEqual(result["status"], "NON_STANDARD_SESSION")
+
+
+    def test_nse_2026_municipal_election_holiday_is_exchange_specific(self):
+        result = regular_session_status("NSE", date(2026, 1, 15))
+        self.assertEqual(result["status"], "NO_SESSION")
+        self.assertEqual(result["reason"], "EXCHANGE_HOLIDAY")
+
+    def test_bse_2026_january_15_is_regular_despite_upstream_calendar_mismatch(self):
+        result = regular_session_status("BSE", date(2026, 1, 15))
+        self.assertEqual(result["status"], "REGULAR_SESSION")
+        self.assertEqual(result["calendar_source"], "BSE_2026_OFFICIAL_EQUITY_HOLIDAY_LIST")
+
+    def test_bse_previous_session_resolver_includes_january_15_override(self):
+        self.assertEqual(
+            previous_regular_session("BSE", date(2026, 1, 16)),
+            date(2026, 1, 15),
+        )
+
+    def test_calendar_fails_closed_beyond_verified_coverage(self):
+        with self.assertRaisesRegex(RuntimeError, "only verified through"):
+            regular_session_status("NSE", date(2027, 1, 4))
 
     def test_unknown_exchange_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported"):
