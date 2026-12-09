@@ -161,7 +161,7 @@ class IndexHistoryTests(unittest.TestCase):
         def sleep(seconds):
             sleeps.append(seconds)
             now[0] += seconds
-        api = FakeAPI(rows_for_day(count=2))
+        api = FakeAPI(full_regular_session_rows())
         with tempfile.TemporaryDirectory() as folder:
             client = history_client(api, token="123", cache_dir=folder, sleep=sleep, monotonic=monotonic)
             client.fetch_timeframes("NIFTY", "NSE", "123", session_date=date(2026, 12, 8),
@@ -195,7 +195,7 @@ class IndexHistoryTests(unittest.TestCase):
                 )
 
     def test_cached_history_avoids_repeat_requests(self):
-        api = FakeAPI(rows_for_day(count=2))
+        api = FakeAPI(full_regular_session_rows())
         with tempfile.TemporaryDirectory() as folder:
             client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
             kwargs = dict(session_date=date(2026, 12, 8), as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
@@ -207,7 +207,11 @@ class IndexHistoryTests(unittest.TestCase):
         self.assertEqual(len(api.calls), first_count)
 
     def test_intraday_derived_bars_do_not_cross_session_close(self):
-        api = FakeAPI(rows_for_day(count=76))
+        rows = full_regular_session_rows()
+        rows["FIVE_MINUTE"].append([
+            "2026-12-07T15:30:00+05:30", 25100, 25102, 25098, 25101, 100
+        ])
+        api = FakeAPI(rows)
         with tempfile.TemporaryDirectory() as folder:
             client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
             frames, _ = client.fetch_timeframes("NIFTY", "NSE", "123",
