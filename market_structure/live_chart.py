@@ -83,7 +83,9 @@ def read_live_index_candles(
         frame["last_tick_ist"] >= frame["timestamp"] + pd.Timedelta(minutes=5)
     ).any():
         raise ValueError("Index candle last-tick timestamp falls outside its 5-minute bucket.")
-    # Exclude any bucket that has not fully closed, even if present in a file.
+    # Use all validated buckets, including the current forming bucket, to
+    # assess feed freshness. Only completed buckets are passed to the chart.
+    latest_tick = frame["last_tick_ist"].max()
     frame = frame.loc[
         frame["timestamp"] + pd.Timedelta(minutes=5) <= pd.Timestamp(local_now)
     ].copy()
@@ -92,7 +94,7 @@ def read_live_index_candles(
     if frame["timestamp"].duplicated().any():
         raise ValueError("Duplicate 5-minute index candle timestamps detected.")
     frame = frame.sort_values("timestamp")
-    last_tick = frame["last_tick_ist"].max()
+    last_tick = latest_tick
     age = (pd.Timestamp(local_now) - last_tick).total_seconds()
     if age < -5:
         raise ValueError("Latest index candle timestamp is ahead of the local clock.")
