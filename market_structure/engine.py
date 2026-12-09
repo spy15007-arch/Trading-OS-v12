@@ -145,7 +145,7 @@ def _cluster_zones(points: list[dict], tolerance_pct: float) -> list[dict]:
                 ),
                 "last_touch_time": (
                     pd.Timestamp(max((p["time"] for p in cluster if p.get("time") is not None),
-                                     key=lambda value: pd.Timestamp(value).value)).isoformat()
+                                     key=_timestamp_order_key)).isoformat()
                     if any(p.get("time") is not None for p in cluster) else None
                 ),
             })
@@ -230,6 +230,10 @@ def _zone_role_reversals(
     events: list[dict] = []
     for zone_index, zone in enumerate(zones):
         try:
+            if zone.get("last_touch_time") is None:
+                continue
+            if zone.get("kind") not in {"SUPPORT", "RESISTANCE"}:
+                continue
             boundary = float(zone["high"] if zone["kind"] == "RESISTANCE" else zone["low"])
             start_after = pd.Timestamp(zone["last_touch_time"])
         except (KeyError, TypeError, ValueError):
@@ -248,7 +252,7 @@ def _zone_role_reversals(
             highs = frame["High"].astype(float).tolist()
             lows = frame["Low"].astype(float).tolist()
             stamps = list(frame.index)
-            for i in range(1, len(frame) - 1):
+            for i in range(1, len(frame)):
                 if zone["kind"] == "RESISTANCE":
                     crossed = closes[i - 1] <= boundary and closes[i] > boundary
                     direction, new_role = "UPSIDE_BREAK", "SUPPORT"
