@@ -482,7 +482,7 @@ def _fibonacci_levels(points: list[dict]) -> list[dict]:
     for timeframe in ("1d", "4h", "1h"):
         selected = sorted(
             (p for p in points if p["timeframe"] == timeframe),
-            key=lambda p: p["time"],
+            key=lambda p: _timestamp_order_key(p["time"]),
         )
         if len(selected) < 2:
             continue
