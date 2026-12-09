@@ -100,9 +100,9 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
     def test_missing_timeframe_fails_closed_without_persisting(self):
         with tempfile.TemporaryDirectory() as folder:
             frames = make_frames()
-            del frames["20m"]
+            del frames["15m"]
             store = MarketMapStore(Path(folder))
-            with self.assertRaisesRegex(MarketMapGenerationError, "missing timeframes: 20m"):
+            with self.assertRaisesRegex(MarketMapGenerationError, "missing timeframes: 15m"):
                 generate_preopen_market_map(
                     FakeHistoryClient(frames), store, symbol="SENSEX", exchange="BSE", token="456",
                     session_date=SESSION, generated_at=GENERATED,
