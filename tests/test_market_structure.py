@@ -299,6 +299,8 @@ class MarketStructureTests(unittest.TestCase):
         lines = _trendlines(points, {"1d": frame})
         support = next(line for line in lines if line["role"] == "SUPPORT")
         self.assertEqual(support["confirmed_swings"], 3)
+        self.assertEqual(support["anchor_1"]["time"], index[0].isoformat())
+        self.assertEqual(support["anchor_2"]["time"], index[2].isoformat())
         self.assertEqual(support["status"], "INVALIDATED")
         self.assertEqual(support["violation_count"], 1)
         self.assertEqual(support["first_violation_time"], index[3].isoformat())
@@ -318,6 +320,9 @@ class MarketStructureTests(unittest.TestCase):
         lines = _trendlines(points, {"1d": frame})
         support = next(line for line in lines if line["role"] == "SUPPORT")
         self.assertEqual(support["status"], "CONFIRMED_THREE_TOUCH")
+        self.assertEqual(support["confirmed_swings"], 3)
+        self.assertEqual(support["anchor_1"]["time"], index[0].isoformat())
+        self.assertEqual(support["anchor_2"]["time"], index[2].isoformat())
         self.assertEqual(support["violation_count"], 0)
 
     def test_single_timeframe_repeated_swings_are_not_strong_confluence(self):
