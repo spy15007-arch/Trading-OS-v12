@@ -79,7 +79,15 @@ def main() -> int:
         token_maps = build_index_spot_token_map(instruments)
         api, _, _ = login_read_only()
         # Leave headroom under SmartAPI's documented historical endpoint limit.
-        client = AngelOneIndexHistoryClient(api, min_request_interval_seconds=2.1)
+        verified_token_symbols = {
+            token: symbol
+            for exchange_tokens in token_maps.values()
+            for token, symbol in exchange_tokens.items()
+        }
+        client = AngelOneIndexHistoryClient(
+            api, token_symbols=verified_token_symbols,
+            min_request_interval_seconds=2.1,
+        )
         store = MarketMapStore()
     except Exception as exc:
         report({
