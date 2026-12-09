@@ -22,7 +22,8 @@ class FakeAPI:
 
     def getCandleData(self, params):
         self.calls.append(dict(params))
-        return {"status": True, "data": self.rows}
+        rows = self.rows.get(params["interval"], []) if isinstance(self.rows, dict) else self.rows
+        return {"status": True, "data": rows}
 
 
 def history_client(api, *, symbol="NIFTY", token="123", **kwargs):
@@ -43,6 +44,21 @@ def rows_for_day(day="2026-12-07", count=76, minutes=5):
         price = 25000 + i
         rows.append([stamp.isoformat(), price, price + 2, price - 2, price + 1, 100])
     return rows
+
+
+def full_regular_session_rows(day="2026-12-07"):
+    def make(start, periods, frequency):
+        stamps = pd.date_range(f"{day} {start}", periods=periods, freq=frequency, tz=IST)
+        return [
+            [stamp.isoformat(), 25000 + i, 25002 + i, 24998 + i, 25001 + i, 100]
+            for i, stamp in enumerate(stamps)
+        ]
+    return {
+        "ONE_DAY": [[f"{day}T00:00:00+05:30", 25000, 25010, 24990, 25005, 1000]],
+        "ONE_HOUR": make("09:15", 6, "1h"),
+        "FIFTEEN_MINUTE": make("09:15", 25, "15min"),
+        "FIVE_MINUTE": make("09:15", 75, "5min"),
+    }
 
 
 class IndexHistoryTests(unittest.TestCase):
@@ -87,7 +103,7 @@ class IndexHistoryTests(unittest.TestCase):
                     as_of=datetime(2026, 12, 8, 9, 15, tzinfo=IST))
 
     def test_requests_native_intervals_with_correct_exchange_and_token(self):
-        api = FakeAPI(rows_for_day(count=2))
+        api = FakeAPI(full_regular_session_rows())
         with tempfile.TemporaryDirectory() as folder:
             client = history_client(api, symbol="SENSEX", token="12345", cache_dir=folder, sleep=lambda _: None)
             frames, sources = client.fetch_timeframes("SENSEX", "BSE", "12345",
@@ -153,6 +169,19 @@ class IndexHistoryTests(unittest.TestCase):
         self.assertEqual(len(api.calls), 4)
         self.assertTrue(all(value >= 1.5 for value in sleeps))
 
+
+    def test_incomplete_previous_session_intraday_history_fails_closed(self):
+        rows = full_regular_session_rows()
+        rows["FIVE_MINUTE"] = rows["FIVE_MINUTE"][:-1]
+        api = FakeAPI(rows)
+        with tempfile.TemporaryDirectory() as folder:
+            client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
+            with self.assertRaisesRegex(RuntimeError, "Incomplete 5m history"):
+                client.fetch_timeframes(
+                    "NIFTY", "NSE", "123",
+                    session_date=date(2026, 12, 8),
+                    as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST),
+                )
 
     def test_stale_history_without_previous_session_candle_fails_closed(self):
         api = FakeAPI(rows_for_day(day="2026-12-04", count=2))
