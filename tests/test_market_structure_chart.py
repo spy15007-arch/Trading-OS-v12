@@ -182,6 +182,21 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertTrue(pd.isna(traces["EMA_50"].y[0]))
         self.assertFalse(pd.isna(traces["EMA_50"].y[-1]))
 
+
+    def test_ema_context_labels_distinguish_dynamic_support_and_resistance_candidates(self):
+        support_figure = build_market_structure_figure(self.candles, self.market_map)
+        support_labels = [str(item.text) for item in support_figure.layout.annotations]
+        self.assertTrue(any("EMA 5 · SUPPORT_CANDIDATE" in label for label in support_labels))
+
+        bearish = self.candles.copy()
+        bearish["Close"] = [99, 98, 97, 96]
+        bearish["EMA_5"] = [100.0, 99.8, 99.5, 99.2]
+        bearish["EMA_20"] = [101.0, 100.8, 100.5, 100.2]
+        bearish["EMA_50"] = [102.0, 101.8, 101.5, 101.2]
+        resistance_figure = build_market_structure_figure(bearish, self.market_map)
+        resistance_labels = [str(item.text) for item in resistance_figure.layout.annotations]
+        self.assertTrue(any("EMA 5 · RESISTANCE_CANDIDATE" in label for label in resistance_labels))
+
     def test_refuses_unlocked_map(self):
         invalid = dict(self.market_map)
         invalid["locked_for_session"] = False
