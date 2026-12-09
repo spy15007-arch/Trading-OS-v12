@@ -92,3 +92,22 @@ def test_installed_exchange_calendars_recognize_christmas_holiday():
     for exchange in ("NSE", "BSE"):
         result = regular_session_status(exchange, date(2026, 12, 25))
         assert result["status"] == "NO_SESSION"
+
+def test_previous_regular_session_skips_special_hours_session():
+    schedule = pd.DataFrame(
+        [
+            {
+                "market_open": pd.Timestamp("2026-12-07 03:45:00", tz="UTC"),
+                "market_close": pd.Timestamp("2026-12-07 10:00:00", tz="UTC"),
+            },
+            {
+                "market_open": pd.Timestamp("2026-12-08 12:30:00", tz="UTC"),
+                "market_close": pd.Timestamp("2026-12-08 14:00:00", tz="UTC"),
+            },
+        ],
+        index=pd.to_datetime(["2026-12-07", "2026-12-08"]),
+    )
+    assert previous_regular_session(
+        "NSE", date(2026, 12, 9), calendar_factory=lambda _: FakeCalendar(schedule)
+    ) == date(2026, 12, 7)
+
