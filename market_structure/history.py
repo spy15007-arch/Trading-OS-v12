@@ -88,7 +88,24 @@ def _resample(frame: pd.DataFrame, rule: str, *, offset: str = "9h15min") -> pd.
         })
         result = result.dropna(subset=["Open", "High", "Low", "Close"])
         if not result.empty:
-            sessions.append(result.loc[:, list(OHLCV)])
+            # A resample label alone does not prove that the whole 4-hour
+            # interval was observed. Require every expected hourly source bar
+            # at its exact session-aligned timestamp; otherwise a partial
+            # bucket could masquerade as a completed 4-hour candle.
+            interval = pd.Timedelta(rule)
+            source_step = pd.Timedelta(hours=1)
+            expected_count = int(interval / source_step)
+            complete_labels = []
+            for label in result.index:
+                expected = pd.date_range(label, periods=expected_count, freq=source_step)
+                observed = session.loc[
+                    (session.index >= label) & (session.index < label + interval)
+                ].index
+                if expected.equals(observed):
+                    complete_labels.append(label)
+            result = result.loc[complete_labels]
+            if not result.empty:
+                sessions.append(result.loc[:, list(OHLCV)])
     if not sessions:
         return pd.DataFrame(columns=list(OHLCV), index=pd.DatetimeIndex([], tz=IST))
     return pd.concat(sessions).sort_index()
