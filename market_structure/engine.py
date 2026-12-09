@@ -390,23 +390,58 @@ def _trendlines(points: list[dict], frames: Mapping[str, pd.DataFrame] | None = 
     lines = []
     for timeframe in ("1d", "4h", "1h", "15m", "5m"):
         for kind in ("SUPPORT", "RESISTANCE"):
-            selected = sorted((p for p in points if p["timeframe"] == timeframe and p["kind"] == kind), key=lambda p: p["time"])
+            selected = sorted(
+                (p for p in points if p["timeframe"] == timeframe and p["kind"] == kind),
+                key=lambda p: _timestamp_order_key(p["time"]),
+            )
             if len(selected) < 2:
                 continue
-            first, last = selected[-2], selected[-1]
-            x1, x2 = _timestamp_order_key(first["time"]), _timestamp_order_key(last["time"])
-            if x2 == x1:
-                continue
-            slope = (float(last["price"]) - float(first["price"])) / (x2 - x1)
-            # Count additional swing points that independently touch the line.
-            # Two anchors alone define only a candidate, never a confirmed trendline.
-            tolerance = max(abs(float(first["price"])), abs(float(last["price"]))) * 0.003
-            touches = 0
-            for point in selected:
-                x = _timestamp_order_key(point["time"])
-                projected = float(first["price"]) + slope * (x - x1)
-                if abs(float(point["price"]) - projected) <= tolerance:
-                    touches += 1
+
+            # A confirmed line must have at least three independent swing
+            # touches between its displayed anchors. Do not count old points
+            # on an extrapolated line before anchor_1.
+            confirmed_pairs = []
+            for left_index in range(len(selected) - 2):
+                for right_index in range(left_index + 2, len(selected)):
+                    first, last = selected[left_index], selected[right_index]
+                    x1 = _timestamp_order_key(first["time"])
+                    x2 = _timestamp_order_key(last["time"])
+                    if x2 <= x1:
+                        continue
+                    slope = (float(last["price"]) - float(first["price"])) / (x2 - x1)
+                    tolerance = max(abs(float(first["price"])), abs(float(last["price"]))) * 0.003
+                    touches = 0
+                    residual = 0.0
+                    for point in selected[left_index:right_index + 1]:
+                        x = _timestamp_order_key(point["time"])
+                        projected = float(first["price"]) + slope * (x - x1)
+                        error = abs(float(point["price"]) - projected)
+                        if error <= tolerance:
+                            touches += 1
+                            residual += error
+                    if touches >= 3:
+                        confirmed_pairs.append((x2, touches, -residual, first, last, slope, tolerance))
+
+            if confirmed_pairs:
+                _, touches, _, first, last, slope, tolerance = max(
+                    confirmed_pairs, key=lambda item: (item[0], item[1], item[2])
+                )
+                x1 = _timestamp_order_key(first["time"])
+                x2 = _timestamp_order_key(last["time"])
+            else:
+                first, last = selected[-2], selected[-1]
+                x1, x2 = _timestamp_order_key(first["time"]), _timestamp_order_key(last["time"])
+                if x2 <= x1:
+                    continue
+                slope = (float(last["price"]) - float(first["price"])) / (x2 - x1)
+                tolerance = max(abs(float(first["price"])), abs(float(last["price"]))) * 0.003
+                touches = 0
+                for point in (first, last):
+                    x = _timestamp_order_key(point["time"])
+                    projected = float(first["price"]) + slope * (x - x1)
+                    if abs(float(point["price"]) - projected) <= tolerance:
+                        touches += 1
+
             violations = []
             frame = _normalise_frame(frames[timeframe]) if frames and timeframe in frames else None
             if frame is not None and not frame.empty:
@@ -435,7 +470,7 @@ def _trendlines(points: list[dict], frames: Mapping[str, pd.DataFrame] | None = 
                 "status": status,
                 "violation_count": len(violations),
                 "first_violation_time": violations[0] if violations else None,
-                "validation_basis": "completed candle closes must not break the projected support/resistance line",
+                "validation_basis": "three swing touches must lie between displayed anchors; completed candle closes must not break the projected support/resistance line",
                 "touch_tolerance_pct": 0.3,
             })
     return lines
