@@ -348,3 +348,41 @@ class MarketStructureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _channel_test_line(role, kind, start_price, end_price, slope, start, end):
+    return {
+        "timeframe": "1d",
+        "role": role,
+        "kind": kind,
+        "slope_per_day": slope,
+        "anchor_1": {"time": start.isoformat(), "price": start_price},
+        "anchor_2": {"time": end.isoformat(), "price": end_price},
+        "status": "CONFIRMED_THREE_TOUCH",
+    }
+
+
+def test_channel_rejects_boundaries_that_diverge_materially():
+    start = pd.Timestamp("2026-12-01", tz=IST)
+    end = start + pd.Timedelta(days=20)
+    lower = _channel_test_line("SUPPORT", "ASCENDING", 100, 120, 1.0, start, end)
+    upper = _channel_test_line("RESISTANCE", "ASCENDING", 120, 146, 1.3, start, end)
+    assert _channels([lower, upper]) == []
+
+
+def test_channel_accepts_boundaries_with_stable_width():
+    start = pd.Timestamp("2026-12-01", tz=IST)
+    end = start + pd.Timedelta(days=20)
+    lower = _channel_test_line("SUPPORT", "ASCENDING", 100, 120, 1.0, start, end)
+    upper = _channel_test_line("RESISTANCE", "ASCENDING", 120, 140.4, 1.02, start, end)
+    channels = _channels([lower, upper])
+    assert len(channels) == 1
+    assert channels[0]["status"] == "CONFIRMED_PARALLEL_CHANNEL"
+
+
+def test_channel_rejects_opposite_direction_boundaries():
+    start = pd.Timestamp("2026-12-01", tz=IST)
+    end = start + pd.Timedelta(days=20)
+    lower = _channel_test_line("SUPPORT", "ASCENDING", 100, 120, 1.0, start, end)
+    upper = _channel_test_line("RESISTANCE", "DESCENDING", 140, 120, -1.0, start, end)
+    assert _channels([lower, upper]) == []
