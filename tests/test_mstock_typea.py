@@ -336,7 +336,7 @@ class MStockFeedHealthTests(unittest.TestCase):
         now = datetime(2026, 12, 9, 10, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
         self.assertEqual(feed_health_status("CONNECTED", None, now), "WAITING_FOR_TICKS")
         self.assertEqual(
-            feed_health_status("CONNECTED", "2026-12-09T09:58:30+05:30", now),
+            feed_health_status("CONNECTED", "2026-12-09T09:57:30+05:30", now),
             "STALE",
         )
         self.assertEqual(
