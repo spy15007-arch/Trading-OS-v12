@@ -143,6 +143,26 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(result[0]["start_time"], index[0].isoformat())
         self.assertEqual(result[0]["end_time"], index[-1].isoformat())
 
+    def test_consolidation_merge_recalculates_width_using_combined_window_median(self):
+        index = pd.date_range("2026-12-08 09:15", periods=15, freq="5min", tz=IST)
+        closes = [100.0] * 10 + [100.8] * 5
+        frame = pd.DataFrame({
+            "Open": closes,
+            "High": [100.6] * 10 + [101.4] * 5,
+            "Low": [99.4] * 10 + [100.2] * 5,
+            "Close": closes,
+            "Volume": [100] * 15,
+        }, index=index)
+        result = _consolidation_ranges({"5m": frame}, window=10, stride=5)
+        self.assertEqual(len(result), 1)
+        merged = result[0]
+        combined = frame.loc[index[0]:index[-1]]
+        expected_width = (
+            float(combined["High"].max()) - float(combined["Low"].min())
+        ) / float(combined["Close"].median())
+        self.assertAlmostEqual(merged["width_pct"], round(expected_width, 6))
+        self.assertEqual(merged["bars"], 15)
+
     def test_resistance_breakout_requires_completed_retest_for_role_reversal(self):
         index = pd.date_range("2026-12-08 09:15", periods=5, freq="5min", tz=IST)
         frame = pd.DataFrame({
