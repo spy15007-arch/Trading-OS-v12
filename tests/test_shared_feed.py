@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 from datetime import date
 
+from scanner.live.candles import supported_index_spot_tokens
 from scanner.live.angelone import (
     build_index_spot_token_map,
     build_index_futures_token_map,
@@ -28,6 +29,28 @@ class SharedFeedMappingTests(unittest.TestCase):
             index_row("BSE", "SENSEX", "SENSEX", "99919000"),
             index_row("NSE", "INDIA VIX", "INDIA VIX", "99926017"),
         ]
+
+
+    def test_index_candle_map_includes_only_three_supported_spots_not_vix_or_futures(self):
+        exchange_map = {
+            1: {"99926000": "NIFTY", "99926009": "BANKNIFTY", "99926017": "INDIA VIX"},
+            3: {"99919000": "SENSEX"},
+            2: {"8001": "NIFTY FUTURES"},
+        }
+        self.assertEqual(supported_index_spot_tokens(exchange_map), {
+            "99926000": "NIFTY",
+            "99926009": "BANKNIFTY",
+            "99919000": "SENSEX",
+        })
+
+    def test_index_candle_map_rejects_missing_or_duplicate_spot_tokens(self):
+        with self.assertRaisesRegex(ValueError, "Missing supported"):
+            supported_index_spot_tokens({1: {"99926000": "NIFTY"}})
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            supported_index_spot_tokens({
+                1: {"99926000": "NIFTY", "99926001": "NIFTY", "99926009": "BANKNIFTY"},
+                3: {"99919000": "SENSEX"},
+            })
 
     def test_resolves_all_four_shared_index_spot_tokens_from_master(self):
         result = build_index_spot_token_map(self.records)
