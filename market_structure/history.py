@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from market_structure.calendar import regular_session_status
+
 IST = ZoneInfo("Asia/Kolkata")
 OHLCV = ("Open", "High", "Low", "Close", "Volume")
 SUPPORTED_INDEXES = frozenset({"NIFTY", "BANKNIFTY", "SENSEX"})
@@ -280,4 +282,41 @@ class AngelOneIndexHistoryClient:
                     for end, close_at in zip(ends, close_times)
                 ]
             native_frames[timeframe] = frame.loc[complete]
+
+        # The latest date alone is not enough: a cache containing only the
+        # morning portion of the previous session must not pass as fresh.
+        # Reject non-standard prior sessions and require the final completed
+        # native candle for each regular-session intraday interval.
+        previous_status = regular_session_status(venue, expected_previous_session)
+        if previous_status.get("status") != "REGULAR_SESSION":
+            raise RuntimeError(
+                f"Previous {venue} session was not a standard 09:15-15:30 session; "
+                "refusing potentially incomplete intraday history."
+            )
+        expected_last = {
+            "1h": clock_time(14, 15),
+            "15m": clock_time(15, 15),
+            "5m": clock_time(15, 25),
+        }
+        for timeframe, expected_time in expected_last.items():
+            expected_stamp = pd.Timestamp(
+                datetime.combine(expected_previous_session, expected_time)
+            ).tz_localize(IST)
+            frame = native_frames[timeframe]
+            if frame.empty or frame.index[-1] != expected_stamp:
+                actual = frame.index[-1].isoformat() if not frame.empty else "NO_CANDLES"
+                raise RuntimeError(
+                    f"Incomplete {timeframe} history for {underlying}: expected final "
+                    f"completed candle {expected_stamp.isoformat()}, got {actual}."
+                )
+        expected_4h = pd.Timestamp(
+            datetime.combine(expected_previous_session, clock_time(9, 15))
+        ).tz_localize(IST)
+        four_hour = native_frames["4h"]
+        if four_hour.empty or four_hour.index[-1] != expected_4h:
+            actual = four_hour.index[-1].isoformat() if not four_hour.empty else "NO_CANDLES"
+            raise RuntimeError(
+                f"Incomplete 4h history for {underlying}: expected final completed "
+                f"session-aligned candle {expected_4h.isoformat()}, got {actual}."
+            )
         return native_frames, sources
