@@ -333,8 +333,6 @@ def main() -> int:
                 "shared_feed": True,
                 "shared_feed_dir": str(SHARED_DIR),
                 "candle_file": str(candle_file),
-            "index_candle_file": str(index_candle_file),
-            "index_candle_interval_minutes": 5,
                 "index_candle_file": str(index_candle_file),
                 "index_candle_interval_minutes": 5,
                 "intraday_scans": sorted(completed_scans),
@@ -396,6 +394,9 @@ def main() -> int:
             "universe_size": universe_size,
             "mapped_instruments": len(stock_token_map),
             "candle_file": str(candle_file),
+            "index_candle_file": str(index_candle_file),
+            "index_candle_interval_minutes": 5,
+            "index_candle_status": index_candle_builder.status(as_of=datetime.now(IST)),
             "intraday_scans": sorted(completed_scans),
         })
         write_json_atomic(status_file, final_status)
