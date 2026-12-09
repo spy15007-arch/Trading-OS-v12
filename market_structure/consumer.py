@@ -46,6 +46,11 @@ def read_market_map_status(
                 "previous_session": snapshot.get("previous_session", {}),
                 "previous_week": snapshot.get("previous_week", {}),
                 "zones": snapshot.get("zones", []),
+                "elliott_wave": snapshot.get("elliott_wave", {
+                    "enabled": False,
+                    "timeframes": {},
+                    "disclaimer": "No Elliott Wave analysis is present in this locked snapshot.",
+                }),
                 "timeframes_used": snapshot.get("timeframes_used", []),
                 "warnings": snapshot.get("warnings", []),
             }
