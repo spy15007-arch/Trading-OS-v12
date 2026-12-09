@@ -193,7 +193,7 @@ def _consolidation_ranges(
 
 def _trendlines(points: list[dict]) -> list[dict]:
     lines = []
-    for timeframe in ("1d", "4h", "1h", "20m", "15m", "5m"):
+    for timeframe in ("1d", "4h", "1h", "15m", "5m"):
         for kind in ("SUPPORT", "RESISTANCE"):
             selected = sorted((p for p in points if p["timeframe"] == timeframe and p["kind"] == kind), key=lambda p: p["time"])
             if len(selected) < 2:
@@ -273,7 +273,7 @@ def _fibonacci_levels(points: list[dict]) -> list[dict]:
 def _channels(trendlines: list[dict]) -> list[dict]:
     """Pair same-timeframe rising/falling support and resistance lines as channel candidates."""
     channels = []
-    for timeframe in ("1d", "4h", "1h", "20m", "15m", "5m"):
+    for timeframe in ("1d", "4h", "1h", "15m", "5m"):
         support = [x for x in trendlines if x["timeframe"] == timeframe and x["role"] == "SUPPORT"]
         resistance = [x for x in trendlines if x["timeframe"] == timeframe and x["role"] == "RESISTANCE"]
         for lower in support:
