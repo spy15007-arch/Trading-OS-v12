@@ -25,6 +25,12 @@ class FakeAPI:
         return {"status": True, "data": self.rows}
 
 
+def history_client(api, *, symbol="NIFTY", token="123", **kwargs):
+    return AngelOneIndexHistoryClient(
+        api, token_symbols={str(token): symbol}, **kwargs
+    )
+
+
 def rows_for_day(day="2026-12-07", count=76, minutes=5):
     start = pd.Timestamp(f"{day} 09:15", tz=IST)
     rows = []
@@ -55,7 +61,7 @@ class IndexHistoryTests(unittest.TestCase):
     def test_rejects_vix_and_mismatched_exchange(self):
         api = FakeAPI()
         with tempfile.TemporaryDirectory() as folder:
-            client = AngelOneIndexHistoryClient(api, cache_dir=folder)
+            client = history_client(api, symbol="SENSEX", token="999", cache_dir=folder)
             with self.assertRaisesRegex(ValueError, "Unsupported"):
                 client.fetch_timeframes("INDIA VIX", "NSE", "999", session_date=date(2026, 12, 8),
                     as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
@@ -66,7 +72,7 @@ class IndexHistoryTests(unittest.TestCase):
 
     def test_requires_preopen_same_session_asof(self):
         with tempfile.TemporaryDirectory() as folder:
-            client = AngelOneIndexHistoryClient(FakeAPI(), cache_dir=folder)
+            client = history_client(FakeAPI(), token="999", cache_dir=folder)
             with self.assertRaisesRegex(ValueError, "before 09:15"):
                 client.fetch_timeframes("NIFTY", "NSE", "999", session_date=date(2026, 12, 8),
                     as_of=datetime(2026, 12, 8, 9, 15, tzinfo=IST))
@@ -74,7 +80,7 @@ class IndexHistoryTests(unittest.TestCase):
     def test_requests_native_intervals_with_correct_exchange_and_token(self):
         api = FakeAPI(rows_for_day(count=2))
         with tempfile.TemporaryDirectory() as folder:
-            client = AngelOneIndexHistoryClient(api, cache_dir=folder, sleep=lambda _: None)
+            client = history_client(api, symbol="SENSEX", token="12345", cache_dir=folder, sleep=lambda _: None)
             frames, sources = client.fetch_timeframes("SENSEX", "BSE", "12345",
                 session_date=date(2026, 12, 8),
                 as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
@@ -118,7 +124,7 @@ class IndexHistoryTests(unittest.TestCase):
             now[0] += seconds
         api = FakeAPI(rows_for_day(count=2))
         with tempfile.TemporaryDirectory() as folder:
-            client = AngelOneIndexHistoryClient(api, cache_dir=folder, sleep=sleep, monotonic=monotonic)
+            client = history_client(api, token="123", cache_dir=folder, sleep=sleep, monotonic=monotonic)
             client.fetch_timeframes("NIFTY", "NSE", "123", session_date=date(2026, 12, 8),
                 as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
         self.assertEqual(len(api.calls), 4)
@@ -127,7 +133,7 @@ class IndexHistoryTests(unittest.TestCase):
     def test_cached_history_avoids_repeat_requests(self):
         api = FakeAPI(rows_for_day(count=2))
         with tempfile.TemporaryDirectory() as folder:
-            client = AngelOneIndexHistoryClient(api, cache_dir=folder, sleep=lambda _: None)
+            client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
             kwargs = dict(session_date=date(2026, 12, 8), as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
             client.fetch_timeframes("NIFTY", "NSE", "123", **kwargs)
             first_count = len(api.calls)
@@ -139,7 +145,7 @@ class IndexHistoryTests(unittest.TestCase):
     def test_intraday_derived_bars_do_not_cross_session_close(self):
         api = FakeAPI(rows_for_day(count=76))
         with tempfile.TemporaryDirectory() as folder:
-            client = AngelOneIndexHistoryClient(api, cache_dir=folder, sleep=lambda _: None)
+            client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
             frames, _ = client.fetch_timeframes("NIFTY", "NSE", "123",
                 session_date=date(2026, 12, 8),
                 as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
