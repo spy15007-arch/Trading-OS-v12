@@ -70,6 +70,32 @@ def build_market_structure_figure(
             font={"size": 9},
         )
 
+    # Role-reversal markers distinguish breakout candidates from confirmed retests.
+    for event in market_map.get("role_reversals", []):
+        break_time = event.get("break_time")
+        if not break_time:
+            continue
+        confirmed = event.get("status") == "CONFIRMED_ROLE_REVERSAL"
+        figure.add_trace(go.Scatter(
+            x=[pd.Timestamp(break_time)],
+            y=[float(event.get("boundary", 0))],
+            mode="markers",
+            name=f'{event.get("timeframe", "")} {event.get("status", "BREAKOUT")}',
+            marker={"symbol": "triangle-up" if event.get("direction") == "UPSIDE_BREAK" else "triangle-down",
+                    "size": 10 if confirmed else 8},
+            customdata=[[event.get("new_role", ""), event.get("retest_time") or "awaiting retest"]],
+            hovertemplate="%{x}<br>%{y:.2f}<br>%{customdata[0]}<br>%{customdata[1]}<extra></extra>",
+        ))
+        if confirmed and event.get("retest_time"):
+            figure.add_trace(go.Scatter(
+                x=[pd.Timestamp(event["retest_time"])],
+                y=[float(event["boundary"])],
+                mode="markers",
+                name=f'{event.get("timeframe", "")} retest confirmed',
+                marker={"symbol": "circle", "size": 7},
+                hovertemplate="%{x}<br>%{y:.2f}<br>Role reversal confirmed<extra></extra>",
+            ))
+
     # Consolidation areas are heuristic range candidates, never breakout signals.
     for area in market_map.get("consolidation_ranges", []):
         if not area.get("start_time") or not area.get("end_time"):
