@@ -68,6 +68,23 @@ class LiveIndexChartTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             read_live_index_candles(Path(self.folder.name) / "missing.csv", "NIFTY", DAY, datetime(2026, 12, 9, 9, 25, tzinfo=IST))
 
+    def test_rejects_timezone_naive_source_timestamps(self):
+        frame = pd.read_csv(self.path)
+        frame.loc[0, "timestamp"] = "2026-12-09T09:15:00"
+        frame.to_csv(self.path, index=False)
+        with self.assertRaisesRegex(ValueError, "explicit timezone"):
+            read_live_index_candles(self.path, "NIFTY", DAY, datetime(2026, 12, 9, 9, 25, tzinfo=IST))
+
+    def test_rejects_duplicate_forming_bucket_before_chart_filtering(self):
+        frame = pd.read_csv(self.path)
+        duplicate = frame.iloc[[0]].copy()
+        duplicate["last_tick_ist"] = "2026-12-09T09:24:55+05:30"
+        duplicate["timestamp"] = "2026-12-09T09:20:00+05:30"
+        frame = pd.concat([frame, duplicate], ignore_index=True)
+        frame.to_csv(self.path, index=False)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            read_live_index_candles(self.path, "NIFTY", DAY, datetime(2026, 12, 9, 9, 24, 55, tzinfo=IST))
+
     def test_rejects_invalid_ohlc(self):
         frame = pd.read_csv(self.path)
         frame.loc[0, "high"] = 25900
