@@ -17,7 +17,8 @@ class MarketStructureChartTests(unittest.TestCase):
             "High": [102, 103, 103, 104],
             "Low": [99, 100, 100, 100],
             "Close": [101, 102, 101, 103],
-            "EMA_9": [100.5, 101, 101.2, 101.8],
+            "EMA_20": [100.2, 100.7, 101.0, 101.4],
+            "EMA_50": [99.8, 100.1, 100.4, 100.8],
         }, index=index)
         self.market_map = {
             "locked_for_session": True,
@@ -38,6 +39,7 @@ class MarketStructureChartTests(unittest.TestCase):
             "channels": [],
             "fibonacci": [{
                 "retracements": [{"ratio": 0.618, "price": 100.25}],
+                "extensions": [{"ratio": 1.618, "price": 112.36}],
             }],
             "swing_points": [{
                 "time": "2026-12-08T09:20:00+05:30",
@@ -49,11 +51,22 @@ class MarketStructureChartTests(unittest.TestCase):
         figure = build_market_structure_figure(self.candles, self.market_map, title="NIFTY")
         names = [trace.name for trace in figure.data]
         self.assertIn("Price", names)
-        self.assertIn("EMA_9", names)
+        self.assertIn("EMA_20", names)
+        self.assertIn("EMA_50", names)
         self.assertIn("Confirmed swing points", names)
         self.assertTrue(any("CONFIRMED_THREE_TOUCH" in name for name in names))
         self.assertTrue(any(shape.type == "rect" for shape in figure.layout.shapes))
         self.assertIn("locked", figure.layout.title.text)
+
+    def test_fibonacci_extensions_are_opt_in_to_keep_chart_clean(self):
+        default_figure = build_market_structure_figure(self.candles, self.market_map)
+        extended_figure = build_market_structure_figure(
+            self.candles, self.market_map, show_fibonacci_extensions=True
+        )
+        default_text = [item.text for item in default_figure.layout.annotations]
+        extended_text = [item.text for item in extended_figure.layout.annotations]
+        self.assertFalse(any("Fib ext" in str(value) for value in default_text))
+        self.assertTrue(any("Fib ext 1.618" in str(value) for value in extended_text))
 
     def test_refuses_unlocked_map(self):
         invalid = dict(self.market_map)
