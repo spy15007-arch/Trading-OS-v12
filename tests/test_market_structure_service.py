@@ -47,12 +47,18 @@ class FakeHistoryClient:
         return self.frames, {name: "FIXTURE" for name in self.frames}
 
 
+
+def run_preopen(*args, **kwargs):
+    kwargs.setdefault("clock", lambda: GENERATED)
+    return generate_preopen_market_map(*args, **kwargs)
+
+
 class PreopenMarketMapServiceTests(unittest.TestCase):
     def test_generates_and_persists_complete_map_for_index(self):
         with tempfile.TemporaryDirectory() as folder:
             client = FakeHistoryClient(make_frames())
             store = MarketMapStore(Path(folder))
-            result = generate_preopen_market_map(
+            result = run_preopen(
                 client, store, symbol="NIFTY", exchange="NSE", token="999",
                 session_date=SESSION, generated_at=GENERATED,
             )
@@ -118,6 +124,20 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
                 generate_preopen_market_map(
                     FakeHistoryClient(frames), store, symbol="NIFTY", exchange="NSE", token="999",
                     session_date=SESSION, generated_at=GENERATED,
+                )
+            self.assertEqual(store.status("NIFTY", SESSION)["status"], "MISSING")
+
+
+    def test_map_is_not_locked_if_history_fetch_finishes_at_cutoff(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = MarketMapStore(Path(folder))
+            late = datetime(2026, 12, 8, 9, 15, tzinfo=IST)
+            with self.assertRaisesRegex(MarketMapGenerationError, "finished at or after 09:15"):
+                run_preopen(
+                    FakeHistoryClient(make_frames()), store,
+                    symbol="NIFTY", exchange="NSE", token="999",
+                    session_date=SESSION, generated_at=GENERATED,
+                    clock=lambda: late,
                 )
             self.assertEqual(store.status("NIFTY", SESSION)["status"], "MISSING")
 
