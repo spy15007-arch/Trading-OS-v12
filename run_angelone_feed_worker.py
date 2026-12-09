@@ -257,7 +257,7 @@ def main() -> int:
             if now.date() != session_date:
                 # Preserve the previous session file before switching to the new date.
                 builder.save_csv(candle_file, completed_before=now)
-                index_candle_builder.save_csv(index_candle_file, completed_before=now)
+                index_candle_builder.save_csv(index_candle_file)
                 session_date = now.date()
                 candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
                 index_candle_file = OUTPUT_DIR / f"index_{session_date.isoformat()}_5m.csv"
@@ -372,7 +372,7 @@ def main() -> int:
     finally:
         stop_event.set()
         builder.save_csv(candle_file, completed_before=datetime.now(IST))
-        index_candle_builder.save_csv(index_candle_file, completed_before=datetime.now(IST))
+        index_candle_builder.save_csv(index_candle_file)
         final_status = builder.status(as_of=datetime.now(IST))
         final_status.update({
             "connection": "STOPPED",
