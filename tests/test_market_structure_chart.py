@@ -30,6 +30,13 @@ class MarketStructureChartTests(unittest.TestCase):
                 "kind": "SUPPORT", "low": 98, "high": 99,
                 "mid": 98.5, "evidence_label": "moderate confluence",
             }],
+            "consolidation_ranges": [{
+                "timeframe": "5m",
+                "start_time": "2026-12-08T09:15:00+05:30",
+                "end_time": "2026-12-08T09:30:00+05:30",
+                "low": 99, "high": 103,
+                "status": "CONSOLIDATION_CANDIDATE",
+            }],
             "trendlines": [{
                 "timeframe": "1h", "role": "SUPPORT",
                 "status": "CONFIRMED_THREE_TOUCH",
