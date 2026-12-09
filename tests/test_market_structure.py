@@ -26,10 +26,10 @@ def daily_frame():
 
 class MarketStructureTests(unittest.TestCase):
 
-    def test_normalizer_rejects_duplicate_candle_timestamps(self):
+    def test_normalizer_rejects_duplicate_candle_timestamps_before_ohlc_filtering(self):
         stamp = pd.Timestamp("2026-12-08 09:15", tz=IST)
         frame = pd.DataFrame(
-            {"High": [101.0, 102.0], "Low": [99.0, 100.0], "Close": [100.0, 101.0]},
+            {"High": [101.0, 98.0], "Low": [99.0, 99.0], "Close": [100.0, 99.5]},
             index=pd.DatetimeIndex([stamp, stamp]),
         )
         with self.assertRaisesRegex(ValueError, "Duplicate market-structure candle timestamps"):
