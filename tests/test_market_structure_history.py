@@ -47,18 +47,27 @@ def rows_for_day(day="2026-12-07", count=76, minutes=5):
 
 
 def full_regular_session_rows(day="2026-12-07"):
-    def make(start, periods, frequency):
-        stamps = pd.date_range(f"{day} {start}", periods=periods, freq=frequency, tz=IST)
-        return [
-            [stamp.isoformat(), 25000 + i, 25002 + i, 24998 + i, 25001 + i, 100]
-            for i, stamp in enumerate(stamps)
-        ]
-    return {
-        "ONE_DAY": [[f"{day}T00:00:00+05:30", 25000, 25010, 24990, 25005, 1000]],
-        "ONE_HOUR": make("09:15", 6, "1h"),
-        "FIFTEEN_MINUTE": make("09:15", 25, "15min"),
-        "FIVE_MINUTE": make("09:15", 75, "5min"),
-    }
+    sessions = pd.bdate_range(end=pd.Timestamp(day), periods=20)
+    output = {"ONE_DAY": [], "ONE_HOUR": [], "FIFTEEN_MINUTE": [], "FIVE_MINUTE": []}
+    for day_index, session in enumerate(sessions):
+        session_day = session.date().isoformat()
+        base = 25000 + day_index
+        output["ONE_DAY"].append([
+            f"{session_day}T00:00:00+05:30", base, base + 10, base - 10, base + 5, 1000
+        ])
+        for key, start, periods, frequency in (
+            ("ONE_HOUR", "09:15", 6, "1h"),
+            ("FIFTEEN_MINUTE", "09:15", 25, "15min"),
+            ("FIVE_MINUTE", "09:15", 75, "5min"),
+        ):
+            stamps = pd.date_range(
+                f"{session_day} {start}", periods=periods, freq=frequency, tz=IST
+            )
+            output[key].extend([
+                [stamp.isoformat(), base + i, base + i + 2, base + i - 2, base + i + 1, 100]
+                for i, stamp in enumerate(stamps)
+            ])
+    return output
 
 
 class IndexHistoryTests(unittest.TestCase):
@@ -188,7 +197,9 @@ class IndexHistoryTests(unittest.TestCase):
         for timeframe in ("ONE_HOUR", "FIFTEEN_MINUTE", "FIVE_MINUTE"):
             with self.subTest(timeframe=timeframe):
                 rows = full_regular_session_rows()
-                rows[timeframe] = rows[timeframe][:2] + rows[timeframe][3:]
+                periods = {"ONE_HOUR": 6, "FIFTEEN_MINUTE": 25, "FIVE_MINUTE": 75}[timeframe]
+                missing_position = len(rows[timeframe]) - periods + 2
+                rows[timeframe].pop(missing_position)
                 api = FakeAPI(rows)
                 with tempfile.TemporaryDirectory() as folder:
                     client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
@@ -202,7 +213,7 @@ class IndexHistoryTests(unittest.TestCase):
 
     def test_incomplete_fetched_session_is_not_cached_and_can_be_retried(self):
         incomplete = full_regular_session_rows()
-        incomplete["FIVE_MINUTE"] = incomplete["FIVE_MINUTE"][:2] + incomplete["FIVE_MINUTE"][3:]
+        incomplete["FIVE_MINUTE"].pop(len(incomplete["FIVE_MINUTE"]) - 75 + 2)
         api = FakeAPI(incomplete)
         with tempfile.TemporaryDirectory() as folder:
             client = history_client(api, token="123", cache_dir=folder, sleep=lambda _: None)
