@@ -362,7 +362,7 @@ def _trendlines(points: list[dict], frames: Mapping[str, pd.DataFrame] | None = 
             if len(selected) < 2:
                 continue
             first, last = selected[-2], selected[-1]
-            x1, x2 = pd.Timestamp(first["time"]).value, pd.Timestamp(last["time"]).value
+            x1, x2 = _timestamp_order_key(first["time"]), _timestamp_order_key(last["time"])
             if x2 == x1:
                 continue
             slope = (float(last["price"]) - float(first["price"])) / (x2 - x1)
