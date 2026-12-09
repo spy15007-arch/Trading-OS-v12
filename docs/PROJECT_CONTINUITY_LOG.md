@@ -189,3 +189,6 @@ The user's reference to Chat 37 means the full technical-structure overlays belo
 
 - Elliott pivot-validation hardening (2026-12-09): candidate pivots must now have timezone-aware timestamps, with confirmation strictly later than the pivot. Pivots representing the same absolute instant are treated as ambiguous even when expressed with different UTC offsets. Candidate ordering and the final confirmation-through timestamp use parsed instants rather than lexicographic timestamp strings. Added regression tests for premature confirmation, naive timestamps and same-instant/different-offset pivots.
 - Latest Trading OS PR #16 head `5b356e422db449e10131fc4ecba2af76a66b065f`: both workflows PASS. Quality: 210 passed, 9 warnings, compile passed; test workflow: 208 tests passed, syntax/compile passed.
+
+
+- 2026-12-09 (derived 4-hour candle integrity): review of the session-aligned 4H adapter found that a resample bucket could be emitted even when one or more of its four hourly source candles were missing. The adapter now accepts a derived 4H candle only when all four exact session-aligned hourly timestamps are present; incomplete buckets are discarded. Added a regression test for a missing hourly source candle. CI is being rerun on this change; live SmartAPI candle behaviour and Windows validation remain outstanding.
