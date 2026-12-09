@@ -380,13 +380,16 @@ def main() -> None:
         show_wave_overlay = st.checkbox(
             "Show Elliott Wave labels", value=False, key="chart_elliott_overlay"
         )
-    chart_map = map_status[chart_symbol]
-    if chart_map.get("status") != "LOCKED":
-        st.warning(
-            f"{chart_symbol}: no valid locked pre-open map for today's session. "
-            "The combined market-structure chart is withheld."
-        )
-    else:
+    @st.fragment(run_every=5)
+    def render_live_index_chart() -> None:
+        chart_map = map_status[chart_symbol]
+        if chart_map.get("status") != "LOCKED":
+            st.warning(
+                f"{chart_symbol}: no valid locked pre-open map for today's session. "
+                "The combined market-structure chart is withheld."
+            )
+            return
+
         chart_day = datetime.now(IST).date()
         chart_path = ROOT / "reports" / "angelone_live" / f"index_{chart_day.isoformat()}_5m.csv"
         try:
@@ -395,13 +398,13 @@ def main() -> None:
             )
             if candle_health["status"] == "STALE":
                 st.warning(
-                    "Index candles are stale. The last completed candle is shown for reference only; "
+                    "Angel One index candles are stale. The last completed candle is shown for reference only; "
                     f"last exchange tick: {candle_health['last_tick_ist']}."
                 )
             elif candle_health["status"] == "FRESH":
                 st.success(
-                    f"Fresh index feed · last exchange tick {candle_health['last_tick_ist']} "
-                    f"· {len(candles)} completed candles"
+                    f"Angel One feed · FRESH · last exchange tick {candle_health['last_tick_ist']} "
+                    f"· {len(candles)} completed candles · auto-refresh 5s"
                 )
             figure = build_market_structure_figure(
                 candles,
@@ -414,13 +417,16 @@ def main() -> None:
             st.caption(
                 "CPR, PDH/PDL, PWH/PWL, support/resistance zones, trendlines, channels, "
                 "consolidation candidates, Fibonacci levels and EMA context are calculated "
-                "from completed historical bars. Elliott labels are optional research annotations."
+                "from completed historical bars. Elliott labels are optional research annotations. "
+                "This diagnostic chart uses the Angel One spot-candle file; it does not draw into the broker's native chart."
             )
         except (OSError, ValueError, RuntimeError) as exc:
             st.info(
                 f"Chart unavailable: {type(exc).__name__}: {exc}. "
                 "Check that the read-only Angel One feed has produced completed index candles."
             )
+
+    render_live_index_chart()
 
     show_elliott = st.checkbox(
         "Show optional Elliott Wave research candidates",
