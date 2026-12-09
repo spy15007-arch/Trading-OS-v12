@@ -17,7 +17,8 @@ def build_market_structure_figure(
     market_map: dict[str, Any],
     *,
     title: str = "Index market structure",
-    ema_columns: tuple[str, ...] = ("EMA_9", "EMA_21"),
+    ema_columns: tuple[str, ...] = ("EMA_20", "EMA_50"),
+    show_fibonacci_extensions: bool = False,
 ) -> go.Figure:
     """Render candles with fixed CPR, S/R zones, trendlines, channels and Fib levels."""
     if candles is None or candles.empty:
@@ -113,6 +114,14 @@ def build_market_structure_figure(
                 annotation_text=f'Fib {float(level["ratio"]):.3f}',
                 annotation_position="right",
             )
+        if show_fibonacci_extensions:
+            for level in fib.get("extensions", []):
+                price = float(level["price"])
+                figure.add_hline(
+                    y=price, line_dash="dot", line_width=1,
+                    annotation_text=f'Fib ext {float(level["ratio"]):.3f}',
+                    annotation_position="right",
+                )
 
     # Swing markers are useful visual anchors; they do not imply a signal.
     swings = market_map.get("swing_points", [])
