@@ -58,15 +58,15 @@ class MarketCalendarTests(unittest.TestCase):
         self.assertEqual(result["status"], "NO_SESSION")
         self.assertEqual(result["reason"], "EXCHANGE_HOLIDAY")
 
-    def test_bse_2026_january_15_is_regular_despite_upstream_calendar_mismatch(self):
+    def test_bse_2026_municipal_election_holiday_is_recognized(self):
         result = regular_session_status("BSE", date(2026, 1, 15))
-        self.assertEqual(result["status"], "REGULAR_SESSION")
-        self.assertEqual(result["calendar_source"], "BSE_2026_OFFICIAL_EQUITY_HOLIDAY_LIST")
+        self.assertEqual(result["status"], "NO_SESSION")
+        self.assertEqual(result["reason"], "EXCHANGE_HOLIDAY")
 
-    def test_bse_previous_session_resolver_includes_january_15_override(self):
+    def test_bse_previous_session_resolver_skips_january_15_holiday(self):
         self.assertEqual(
             previous_regular_session("BSE", date(2026, 1, 16)),
-            date(2026, 1, 15),
+            date(2026, 1, 14),
         )
 
     def test_calendar_fails_closed_beyond_verified_coverage(self):
