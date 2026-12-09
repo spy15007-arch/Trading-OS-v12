@@ -76,8 +76,8 @@ class MarketStructureTests(unittest.TestCase):
 
     def test_consolidation_detector_marks_only_compressed_ranges_as_candidates(self):
         index = pd.date_range("2026-12-01 09:15", periods=20, freq="5min", tz=IST)
-        highs = [101.0] * 10 + [110.0] * 10
-        lows = [99.0] * 10 + [90.0] * 10
+        highs = [100.5] * 10 + [110.0] * 10
+        lows = [99.5] * 10 + [90.0] * 10
         closes = [100.0] * 20
         frame = pd.DataFrame({
             "Open": closes, "High": highs, "Low": lows,
@@ -87,8 +87,8 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["timeframe"], "5m")
         self.assertEqual(result[0]["status"], "CONSOLIDATION_CANDIDATE")
-        self.assertEqual(result[0]["low"], 99.0)
-        self.assertEqual(result[0]["high"], 101.0)
+        self.assertEqual(result[0]["low"], 99.5)
+        self.assertEqual(result[0]["high"], 100.5)
         self.assertIn("not a breakout signal", result[0]["basis"])
 
     def test_fibonacci_requires_ordered_opposite_swing_anchors(self):
