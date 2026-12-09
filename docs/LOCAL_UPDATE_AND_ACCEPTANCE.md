@@ -16,6 +16,8 @@ Open Windows PowerShell 5.1 and run:
 
 ```powershell
 Set-Location "C:\Users\ritay\Trading-OS-v12"
+# Applies only to this PowerShell window; no machine-wide policy change.
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 .\tools\update_validate_launch.ps1
 ```
 
