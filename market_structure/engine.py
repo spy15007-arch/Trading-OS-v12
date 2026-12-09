@@ -245,7 +245,14 @@ def _zone_role_reversals(
             frame = _normalise_frame(raw)
             if frame.empty:
                 continue
-            frame = frame.loc[[_timestamp_order_key(value) > _timestamp_order_key(start_after) for value in frame.index]]
+            order_keys = [_timestamp_order_key(value) for value in frame.index]
+            start_key = _timestamp_order_key(start_after)
+            first_after = next((position for position, key in enumerate(order_keys) if key > start_key), None)
+            if first_after is None:
+                continue
+            # Retain the last pre-break candle so a breakout on the very first
+            # bar after the zone touch can still be compared with its prior close.
+            frame = frame.iloc[max(0, first_after - 1):]
             if len(frame) < 2:
                 continue
             closes = frame["Close"].astype(float).tolist()
@@ -253,6 +260,8 @@ def _zone_role_reversals(
             lows = frame["Low"].astype(float).tolist()
             stamps = list(frame.index)
             for i in range(1, len(frame)):
+                if _timestamp_order_key(stamps[i]) <= start_key:
+                    continue
                 if zone["kind"] == "RESISTANCE":
                     crossed = closes[i - 1] <= boundary and closes[i] > boundary
                     direction, new_role = "UPSIDE_BREAK", "SUPPORT"
