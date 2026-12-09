@@ -45,14 +45,19 @@ def generate_preopen_market_map(
         symbol, exchange, token, session_date=session_date,
         as_of=generated_at, force_refresh=force_refresh,
     )
-    completion_time = clock() if clock is not None else datetime.now(IST)
-    if completion_time.tzinfo is None or completion_time.utcoffset() is None:
-        raise MarketMapGenerationError("Pre-open completion clock must be timezone-aware.")
-    completion_ist = completion_time.astimezone(IST)
-    if completion_ist.date() != session_date or completion_ist.time() >= pd.Timestamp("09:15").time():
-        raise MarketMapGenerationError(
-            "Pre-open map calculation finished at or after 09:15 IST; no map was locked."
-        )
+    completion_clock = clock or (lambda: datetime.now(IST))
+
+    def ensure_before_cutoff() -> None:
+        completion_time = completion_clock()
+        if completion_time.tzinfo is None or completion_time.utcoffset() is None:
+            raise MarketMapGenerationError("Pre-open completion clock must be timezone-aware.")
+        completion_ist = completion_time.astimezone(IST)
+        if completion_ist.date() != session_date or completion_ist.time() >= pd.Timestamp("09:15").time():
+            raise MarketMapGenerationError(
+                "Pre-open map calculation finished at or after 09:15 IST; no map was locked."
+            )
+
+    ensure_before_cutoff()
 
     missing = [name for name in REQUIRED_TIMEFRAMES if name not in frames or frames[name] is None or frames[name].empty]
     insufficient = {
@@ -71,6 +76,8 @@ def generate_preopen_market_map(
     market_map["underlying"] = str(symbol).strip().upper()
     market_map["data_sources"] = dict(sources)
     market_map["history_bar_counts"] = {name: len(frames[name]) for name in REQUIRED_TIMEFRAMES}
+    # Recheck after calculations, immediately before the immutable write.
+    ensure_before_cutoff()
     try:
         path = store.save(symbol, market_map)
     except MarketMapAlreadyExists:
