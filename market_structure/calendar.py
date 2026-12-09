@@ -100,8 +100,19 @@ def previous_regular_session(
     )
     session_dates = set()
     if schedule is not None and not schedule.empty:
-        session_dates.update(pd.Timestamp(item).date() for item in schedule.index)
+        for session_label, row in schedule.iterrows():
+            opening = pd.Timestamp(row["market_open"]).tz_convert(IST)
+            closing = pd.Timestamp(row["market_close"]).tz_convert(IST)
+            # The reference map is defined against the regular cash session.
+            # Exclude Muhurat/other special-hours sessions from prior-day levels.
+            if (
+                opening.time().replace(tzinfo=None) == time(9, 15)
+                and closing.time().replace(tzinfo=None) == time(15, 30)
+            ):
+                session_dates.add(pd.Timestamp(session_label).date())
 
     if not session_dates:
-        raise RuntimeError(f"Could not resolve the previous {venue} trading session.")
+        raise RuntimeError(
+            f"Could not resolve a previous regular {venue} cash-equity session."
+        )
     return max(session_dates)
