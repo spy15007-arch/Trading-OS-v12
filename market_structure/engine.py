@@ -198,15 +198,24 @@ def _consolidation_ranges(
             }
             if candidates and pd.Timestamp(candidate["start_time"]) <= pd.Timestamp(candidates[-1]["end_time"]):
                 previous = candidates[-1]
-                merged_low = min(float(previous["low"]), low)
-                merged_high = max(float(previous["high"]), high)
-                merged_width = (merged_high - merged_low) / centre
+                merged_start = pd.Timestamp(previous["start_time"])
+                merged_end = pd.Timestamp(candidate["end_time"])
+                merged_sample = frame.loc[
+                    (frame.index >= merged_start) & (frame.index <= merged_end)
+                ]
+                merged_low = float(merged_sample["Low"].min())
+                merged_high = float(merged_sample["High"].max())
+                merged_centre = float(merged_sample["Close"].median())
+                merged_width = (
+                    (merged_high - merged_low) / merged_centre
+                    if merged_centre > 0 else float("inf")
+                )
                 if merged_width <= max_range_pct:
                     previous["end_time"] = candidate["end_time"]
                     previous["low"] = round(merged_low, 4)
                     previous["high"] = round(merged_high, 4)
                     previous["width_pct"] = round(merged_width, 6)
-                    previous["bars"] += stride
+                    previous["bars"] = int(len(merged_sample))
                     continue
             candidates.append(candidate)
         output.extend(candidates)
