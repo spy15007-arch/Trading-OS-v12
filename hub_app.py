@@ -397,8 +397,19 @@ def main() -> None:
         chart_day = datetime.now(IST).date()
         chart_path = ROOT / "reports" / "angelone_live" / f"index_{chart_day.isoformat()}_5m.csv"
         try:
+            feed_status = load_feed_status(ANGELONE_STATUS_FILE)
+            index_spot_tokens = feed_status.get("index_spot_tokens", {})
+            expected_token = (
+                index_spot_tokens.get(chart_symbol)
+                if isinstance(index_spot_tokens, dict) else None
+            )
+            if expected_token is None:
+                raise ValueError(
+                    "Angel One feed status has no verified spot-token mapping for this index."
+                )
             candles, candle_health = read_live_index_candles(
-                chart_path, chart_symbol, chart_day, datetime.now(IST)
+                chart_path, chart_symbol, chart_day, datetime.now(IST),
+                expected_token=str(expected_token),
             )
             if candle_health["status"] == "STALE":
                 st.warning(
