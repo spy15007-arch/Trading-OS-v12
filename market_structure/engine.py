@@ -195,12 +195,17 @@ def _fibonacci_levels(points: list[dict]) -> list[dict]:
         for ratio in ratios:
             price = high - (high - low) * ratio if direction == "UP" else low + (high - low) * ratio
             levels.append({"ratio": ratio, "price": round(price, 4)})
+        extension_levels = []
+        for ratio in (1.272, 1.618, 2.0):
+            price = low + (high - low) * ratio if direction == "UP" else high - (high - low) * ratio
+            extension_levels.append({"ratio": ratio, "price": round(price, 4)})
         output.append({
             "timeframe": timeframe,
             "direction": direction,
             "swing_low": {"time": pd.Timestamp(low_point["time"]).isoformat(), "price": round(low, 4)},
             "swing_high": {"time": pd.Timestamp(high_point["time"]).isoformat(), "price": round(high, 4)},
             "retracements": levels,
+            "extensions": extension_levels,
             "status": "VALID_SWING_ANCHORS",
         })
     return output
