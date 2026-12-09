@@ -64,7 +64,11 @@ def load_feed_status(path: Path) -> dict:
 def feed_is_active(status: dict, max_age_seconds: int = 25) -> bool:
     """Only call a provider active while its status heartbeat is fresh."""
     stamp_text = status.get("updated_at_ist")
-    if not stamp_text or str(status.get("connection", "")).upper() in {"STOPPED", "FAILED"}:
+    if (
+        not stamp_text
+        or str(status.get("connection", "")).upper() != "CONNECTED"
+        or str(status.get("status", "")).upper() != "RECEIVING"
+    ):
         return False
     try:
         stamp = datetime.fromisoformat(str(stamp_text))
