@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from market_structure.engine import (
-    _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _trendlines, build_daily_market_map,
+    _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _trendlines, _zone_role_reversals, build_daily_market_map,
     calculate_cpr, save_daily_market_map,
 )
 
@@ -90,6 +90,32 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(result[0]["low"], 99.5)
         self.assertEqual(result[0]["high"], 100.5)
         self.assertIn("not a breakout signal", result[0]["basis"])
+
+    def test_resistance_breakout_requires_completed_retest_for_role_reversal(self):
+        index = pd.date_range("2026-12-08 09:15", periods=5, freq="5min", tz=IST)
+        frame = pd.DataFrame({
+            "Open": [99, 99, 101, 100, 101], "High": [100, 100, 102, 101, 102],
+            "Low": [98, 98, 100, 99.9, 100], "Close": [99, 99, 101, 100.5, 101],
+        }, index=index)
+        zone = {"kind": "RESISTANCE", "low": 99.5, "high": 100.0,
+                "last_touch_time": index[0].isoformat()}
+        events = _zone_role_reversals({"5m": frame}, [zone])
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["status"], "CONFIRMED_ROLE_REVERSAL")
+        self.assertEqual(events[0]["new_role"], "SUPPORT")
+        self.assertEqual(events[0]["retest_time"], index[3].isoformat())
+
+    def test_breakout_without_retest_remains_unconfirmed(self):
+        index = pd.date_range("2026-12-08 09:15", periods=3, freq="5min", tz=IST)
+        frame = pd.DataFrame({
+            "Open": [99, 99, 101], "High": [100, 100, 103],
+            "Low": [98, 98, 101], "Close": [99, 99, 102],
+        }, index=index)
+        zone = {"kind": "RESISTANCE", "low": 99.5, "high": 100.0,
+                "last_touch_time": index[0].isoformat()}
+        events = _zone_role_reversals({"5m": frame}, [zone])
+        self.assertEqual(events[0]["status"], "BREAKOUT_AWAITING_RETEST")
+        self.assertIsNone(events[0]["retest_time"])
 
     def test_fibonacci_requires_ordered_opposite_swing_anchors(self):
         points = [
