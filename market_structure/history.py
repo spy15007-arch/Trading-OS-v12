@@ -1,8 +1,8 @@
 """Read-only Angel One historical index candles for the daily market-structure map.
 
 Native SmartAPI intervals are fetched only for supported index tokens. The
-20-minute and 4-hour frames are derived from validated 5-minute and 1-hour
-bars respectively; no synthetic live bars are created.
+4-hour frame is derived from validated 1-hour bars; no synthetic live bars
+or unnecessary 20-minute timeframe are created.
 """
 from __future__ import annotations
 
@@ -207,9 +207,7 @@ class AngelOneIndexHistoryClient:
 
         # Derived intervals use completed native bars only; never forward-fill gaps.
         native_frames["4h"] = _resample(native_frames["1h"], "4h")
-        native_frames["20m"] = _resample(native_frames["5m"], "20min")
         sources["4h"] = "DERIVED_FROM_1H"
-        sources["20m"] = "DERIVED_FROM_5M"
         # Remove any incomplete bars according to their interval end timestamp.
         durations = {"1d": 1440, "4h": 240, "1h": 60, "15m": 15, "5m": 5}
         for timeframe, frame in native_frames.items():
