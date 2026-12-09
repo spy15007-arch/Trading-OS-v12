@@ -553,10 +553,16 @@ def _channels(trendlines: list[dict]) -> list[dict]:
                     anchor_ns = pd.Timestamp(anchor["time"]).value
                     slope_per_ns = float(line["slope_per_day"]) / 86_400_000_000_000
                     return float(anchor["price"]) + slope_per_ns * (timestamp_ns - anchor_ns)
-                if (
-                    project(upper, common_start) <= project(lower, common_start)
-                    or project(upper, common_end) <= project(lower, common_end)
-                ):
+                start_gap = project(upper, common_start) - project(lower, common_start)
+                end_gap = project(upper, common_end) - project(lower, common_end)
+                if start_gap <= 0 or end_gap <= 0:
+                    continue
+                # Parallel boundaries should preserve channel width across their
+                # shared interval. A loose slope-only percentage can accept visibly
+                # converging/diverging lines, especially when both slopes are small.
+                mean_gap = (start_gap + end_gap) / 2.0
+                width_drift = abs(end_gap - start_gap) / mean_gap
+                if width_drift > 0.10:
                     continue
                 channels.append({
                     "timeframe": timeframe,
