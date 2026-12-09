@@ -294,6 +294,66 @@ def _zone_role_reversals(
     return events
 
 
+def _zone_reaction_markers(
+    frames: Mapping[str, pd.DataFrame],
+    zones: list[dict],
+) -> list[dict]:
+    """Find the latest completed-candle rejection from each zone/timeframe.
+
+    A reaction is only a descriptive candidate: price must trade into the zone
+    and close back outside it. It is not an entry signal or a guarantee that the
+    zone will hold.
+    """
+    events: list[dict] = []
+    for zone_index, zone in enumerate(zones):
+        try:
+            if zone.get("kind") not in {"SUPPORT", "RESISTANCE"}:
+                continue
+            if zone.get("last_touch_time") is None:
+                continue
+            zone_low, zone_high = float(zone["low"]), float(zone["high"])
+            if zone_low <= 0 or zone_high < zone_low:
+                continue
+            last_touch_key = _timestamp_order_key(zone["last_touch_time"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        for timeframe in TIMEFRAME_WEIGHTS:
+            raw = frames.get(timeframe)
+            if raw is None or raw.empty:
+                continue
+            frame = _normalise_frame(raw)
+            latest = None
+            for stamp, candle in frame.iterrows():
+                if _timestamp_order_key(stamp) <= last_touch_key:
+                    continue
+                high, low, close = float(candle["High"]), float(candle["Low"]), float(candle["Close"])
+                traded_into_zone = low <= zone_high and high >= zone_low
+                if not traded_into_zone:
+                    continue
+                if zone["kind"] == "SUPPORT" and close > zone_high:
+                    direction, marker_price = "BULLISH_REJECTION", low
+                elif zone["kind"] == "RESISTANCE" and close < zone_low:
+                    direction, marker_price = "BEARISH_REJECTION", high
+                else:
+                    continue
+                latest = {
+                    "zone_index": zone_index,
+                    "zone_kind": zone["kind"],
+                    "timeframe": timeframe,
+                    "time": pd.Timestamp(stamp).isoformat(),
+                    "price": round(marker_price, 4),
+                    "close": round(close, 4),
+                    "zone_low": round(zone_low, 4),
+                    "zone_high": round(zone_high, 4),
+                    "direction": direction,
+                    "status": "REACTION_CANDIDATE",
+                    "basis": "completed candle traded into zone and closed back outside; descriptive evidence only, not an entry signal",
+                }
+            if latest is not None:
+                events.append(latest)
+    return events
+
+
 def _trendlines(points: list[dict]) -> list[dict]:
     lines = []
     for timeframe in ("1d", "4h", "1h", "15m", "5m"):
@@ -516,6 +576,7 @@ def build_daily_market_map(
         "cpr": calculate_cpr(float(prev["High"]), float(prev["Low"]), latest_close),
         "zones": zones,
         "role_reversals": _zone_role_reversals(cleaned, zones),
+        "reaction_markers": _zone_reaction_markers(cleaned, zones),
         "consolidation_ranges": _consolidation_ranges(cleaned),
         "trendlines": trendlines,
         "channels": _channels(trendlines),
