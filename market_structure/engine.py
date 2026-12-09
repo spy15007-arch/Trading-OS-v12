@@ -128,6 +128,8 @@ def _cluster_zones(points: list[dict], tolerance_pct: float) -> list[dict]:
                     "heuristic_not_probability": True,
                 },
                 "status": "ACTIVE",
+                "first_touch_time": pd.Timestamp(min(p["time"] for p in cluster)).isoformat(),
+                "last_touch_time": pd.Timestamp(max(p["time"] for p in cluster)).isoformat(),
             })
     return sorted(zones, key=lambda z: z["mid"])
 
@@ -189,6 +191,74 @@ def _consolidation_ranges(
             candidates.append(candidate)
         output.extend(candidates)
     return output
+
+
+
+def _zone_role_reversals(
+    frames: Mapping[str, pd.DataFrame],
+    zones: list[dict],
+    *,
+    retest_bars: int = 5,
+    tolerance_pct: float = 0.002,
+) -> list[dict]:
+    """Identify completed-bar break/retest evidence for support/resistance role changes.
+
+    A close beyond a zone is only a breakout candidate. It is marked confirmed
+    only when a later completed bar retests the boundary and closes back on the
+    breakout side. No intrabar or future data is used.
+    """
+    if retest_bars < 1 or not 0 < tolerance_pct <= 0.02:
+        raise ValueError("Invalid role-reversal detector parameters")
+    events: list[dict] = []
+    for zone_index, zone in enumerate(zones):
+        try:
+            boundary = float(zone["high"] if zone["kind"] == "RESISTANCE" else zone["low"])
+            start_after = pd.Timestamp(zone["last_touch_time"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        for timeframe in TIMEFRAME_WEIGHTS:
+            raw = frames.get(timeframe)
+            if raw is None or raw.empty:
+                continue
+            frame = _normalise_frame(raw)
+            if frame.empty:
+                continue
+            frame = frame.loc[frame.index > start_after]
+            if len(frame) < 2:
+                continue
+            closes = frame["Close"].astype(float).tolist()
+            highs = frame["High"].astype(float).tolist()
+            lows = frame["Low"].astype(float).tolist()
+            stamps = list(frame.index)
+            for i in range(1, len(frame) - 1):
+                if zone["kind"] == "RESISTANCE":
+                    crossed = closes[i - 1] <= boundary and closes[i] > boundary
+                    direction, new_role = "UPSIDE_BREAK", "SUPPORT"
+                    retested = lambda j: lows[j] <= boundary * (1 + tolerance_pct) and closes[j] > boundary
+                else:
+                    crossed = closes[i - 1] >= boundary and closes[i] < boundary
+                    direction, new_role = "DOWNSIDE_BREAK", "RESISTANCE"
+                    retested = lambda j: highs[j] >= boundary * (1 - tolerance_pct) and closes[j] < boundary
+                if not crossed:
+                    continue
+                end = min(len(frame), i + 1 + retest_bars)
+                retest_index = next((j for j in range(i + 1, end) if retested(j)), None)
+                events.append({
+                    "zone_index": zone_index,
+                    "original_role": zone["kind"],
+                    "new_role": new_role,
+                    "direction": direction,
+                    "timeframe": timeframe,
+                    "boundary": round(boundary, 4),
+                    "break_time": pd.Timestamp(stamps[i]).isoformat(),
+                    "retest_time": pd.Timestamp(stamps[retest_index]).isoformat() if retest_index is not None else None,
+                    "status": "CONFIRMED_ROLE_REVERSAL" if retest_index is not None else "BREAKOUT_AWAITING_RETEST",
+                    "basis": "completed candle close beyond zone; confirmation requires later completed-bar retest and close holding beyond boundary",
+                })
+                # Keep only the first breakout event per zone/timeframe; subsequent
+                # recrosses are separate market episodes and require a new map.
+                break
+    return events
 
 
 def _trendlines(points: list[dict]) -> list[dict]:
@@ -390,6 +460,7 @@ def build_daily_market_map(
         "previous_week": {"pwh": round(prev_week_high, 4), "pwl": round(prev_week_low, 4)},
         "cpr": calculate_cpr(float(prev["High"]), float(prev["Low"]), latest_close),
         "zones": zones,
+        "role_reversals": _zone_role_reversals(cleaned, zones),
         "consolidation_ranges": _consolidation_ranges(cleaned),
         "trendlines": trendlines,
         "channels": _channels(trendlines),
