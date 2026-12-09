@@ -354,6 +354,38 @@ def _zone_reaction_markers(
     return events
 
 
+def _annotate_zone_states(
+    zones: list[dict],
+    role_reversals: list[dict],
+    reaction_markers: list[dict],
+) -> None:
+    """Attach the strongest timeframe's confirmed/pending role state to each zone."""
+    for zone_index, zone in enumerate(zones):
+        events = [item for item in role_reversals if item.get("zone_index") == zone_index]
+        events.sort(
+            key=lambda item: TIMEFRAME_WEIGHTS.get(item.get("timeframe", ""), 0),
+            reverse=True,
+        )
+        reactions = [item for item in reaction_markers if item.get("zone_index") == zone_index]
+        zone["reaction_count"] = len(reactions)
+        zone["last_reaction_time"] = max(
+            (item.get("time") for item in reactions if item.get("time")),
+            default=None,
+        )
+        if not events:
+            zone["role_reversal_status"] = "NONE"
+            zone["current_role"] = zone["kind"]
+            continue
+        selected = events[0]
+        confirmed = selected.get("status") == "CONFIRMED_ROLE_REVERSAL"
+        zone["role_reversal_status"] = selected.get("status")
+        zone["role_reversal_timeframe"] = selected.get("timeframe")
+        zone["role_reversal_time"] = selected.get("retest_time") or selected.get("break_time")
+        zone["current_role"] = selected.get("new_role") if confirmed else zone["kind"]
+        zone["status"] = "ROLE_REVERSED" if confirmed else "BREAKOUT_AWAITING_RETEST"
+        zone["role_reversal_basis"] = selected.get("basis", "")
+
+
 def _trendlines(points: list[dict], frames: Mapping[str, pd.DataFrame] | None = None) -> list[dict]:
     lines = []
     for timeframe in ("1d", "4h", "1h", "15m", "5m"):
@@ -570,6 +602,9 @@ def build_daily_market_map(
     for timeframe, frame in cleaned.items():
         points.extend(_swing_points(frame, timeframe))
     zones = _cluster_zones(points, tolerance_pct)
+    role_reversals = _zone_role_reversals(cleaned, zones)
+    reaction_markers = _zone_reaction_markers(cleaned, zones)
+    _annotate_zone_states(zones, role_reversals, reaction_markers)
     trendlines = _trendlines(points, cleaned)
     pivots = []
     for point in points:
@@ -595,8 +630,8 @@ def build_daily_market_map(
         "historical_extremes": _historical_extremes(daily),
         "cpr": calculate_cpr(float(prev["High"]), float(prev["Low"]), latest_close),
         "zones": zones,
-        "role_reversals": _zone_role_reversals(cleaned, zones),
-        "reaction_markers": _zone_reaction_markers(cleaned, zones),
+        "role_reversals": role_reversals,
+        "reaction_markers": reaction_markers,
         "consolidation_ranges": _consolidation_ranges(cleaned),
         "trendlines": trendlines,
         "channels": _channels(trendlines),
