@@ -42,6 +42,13 @@ class MarketStructureTests(unittest.TestCase):
         self.assertIn("pdh", result["previous_session"])
         self.assertIn("pwl", result["previous_week"])
         self.assertIn("pivot", result["cpr"])
+        extremes = result["historical_extremes"]
+        self.assertEqual(extremes["status"], "INSUFFICIENT_HISTORY")
+        self.assertIsNone(extremes["ath"])
+        self.assertIsNone(extremes["atl"])
+        self.assertEqual(extremes["observed_high"], float(daily["High"].max()))
+        self.assertEqual(extremes["observed_low"], float(daily["Low"].min()))
+        self.assertIn("not verified listing-to-date", extremes["note"])
 
     def test_rejects_generation_at_or_after_915(self):
         with self.assertRaisesRegex(ValueError, "before 09:15"):
