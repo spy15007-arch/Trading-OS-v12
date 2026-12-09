@@ -214,3 +214,6 @@ The user's reference to Chat 37 means the full technical-structure overlays belo
 
 
 - 2026-12-09 (Fibonacci timestamp ordering): the Fibonacci swing-pair selector now sorts by normalized absolute timestamps, not ISO timestamp strings. Mixed timezone offsets could otherwise reorder pivots and select the wrong swing anchors even though each timestamp represented a valid instant. Added a regression test with UTC and IST offsets that verifies the most recent chronological swing pair is selected. Code commits `b7ae9cce530b1c2b0dc046fca53e11fc112b4648` and `f14e7a665bc2769e59918c4748ad5136bf11cd8a`; CI pending at time of update.
+
+
+- 2026-12-09 (Fibonacci chronology CI result and SmartAPI rate-limit correction): final code/test head `f14e7a665bc2769e59918c4748ad5136bf11cd8a` passed quality checks (225 passed, 9 warnings, 3 subtests; compileall passed) and the independent test workflow (220 tests; compileall passed). The current official SmartAPI rate-limit table states 2 historical-candle requests/second, not 3; project documentation and PR notes have been corrected. The adapter's 2.1-second minimum spacing remains conservatively below the published limit. GitHub CI only; no local Windows or live-account run has been performed.
