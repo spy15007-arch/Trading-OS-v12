@@ -77,6 +77,12 @@ class IndexHistoryTests(unittest.TestCase):
         self.assertEqual(str(frame.index.tz), "Asia/Kolkata")
         self.assertEqual(frame.index[0], pd.Timestamp("2026-12-07 09:15", tz=IST))
 
+    def test_normalize_rejects_duplicate_historical_timestamps(self):
+        rows = rows_for_day(count=2)
+        rows.append(list(rows[0]))
+        with self.assertRaisesRegex(ValueError, "Duplicate historical candle timestamps"):
+            normalize_index_candles(rows)
+
     def test_normalize_rejects_invalid_ohlc_and_negative_volume(self):
         rows = [
             ["2026-12-07T09:15:00+05:30", 100, 99, 98, 101, 10],
