@@ -57,6 +57,22 @@ def normalize_index_candles(rows: Any) -> pd.DataFrame:
     return frame.loc[~frame.index.duplicated(keep="last"), list(OHLCV)]
 
 
+def _previous_exchange_session(exchange: str, session_date: date) -> date:
+    """Resolve the immediately preceding exchange session, including holidays."""
+    try:
+        import pandas_market_calendars as mcal
+    except ImportError as exc:
+        raise RuntimeError("pandas_market_calendars is required to validate history freshness.") from exc
+    calendar = mcal.get_calendar(exchange)
+    schedule = calendar.schedule(
+        start_date=(session_date - timedelta(days=14)).isoformat(),
+        end_date=(session_date - timedelta(days=1)).isoformat(),
+    )
+    if schedule is None or schedule.empty:
+        raise RuntimeError(f"Could not resolve the previous {exchange} trading session.")
+    return pd.Timestamp(schedule.index[-1]).date()
+
+
 def _resample(frame: pd.DataFrame, rule: str, *, offset: str = "9h15min") -> pd.DataFrame:
     if frame.empty:
         return pd.DataFrame(columns=list(OHLCV), index=pd.DatetimeIndex([], tz=IST))
@@ -86,6 +102,7 @@ class AngelOneIndexHistoryClient:
         api: Any,
         *,
         token_symbols: Mapping[str, str],
+        previous_session_resolver: Callable[[str, date], date] = _previous_exchange_session,
         cache_dir: str | Path | None = None,
         min_request_interval_seconds: float = 1.5,
         sleep: Callable[[float], None] = time.sleep,
@@ -103,6 +120,7 @@ class AngelOneIndexHistoryClient:
         }
         if any(not token.isdigit() for token in self.token_symbols):
             raise ValueError("Instrument-master token map contains a non-numeric token.")
+        self.previous_session_resolver = previous_session_resolver
         self.api = api
         self.cache_dir = Path(cache_dir) if cache_dir else (
             Path.home() / ".trading_intelligence" / "angelone_index_history"
@@ -191,15 +209,16 @@ class AngelOneIndexHistoryClient:
         local_as_of = as_of.astimezone(IST)
         if local_as_of.date() != session_date or local_as_of.time() >= clock_time(9, 15):
             raise ValueError("Historical map preparation must run on session date before 09:15 IST.")
+        expected_previous_session = self.previous_session_resolver(venue, session_date)
+        if not isinstance(expected_previous_session, date) or expected_previous_session >= session_date:
+            raise ValueError("Previous-session resolver returned an invalid exchange date.")
         native_frames: dict[str, pd.DataFrame] = {}
         sources: dict[str, str] = {}
         for timeframe, (interval, _minutes, lookback) in NATIVE.items():
             path = self._cache_path(underlying, instrument, timeframe)
             cached = self._read_cache(path)
             cached = cached.loc[[stamp.date() < session_date for stamp in cached.index]]
-            needs_fetch = force_refresh or cached.empty or cached.index[-1].date() < (
-                session_date - timedelta(days=1)
-            )
+            needs_fetch = force_refresh or cached.empty or cached.index[-1].date() < expected_previous_session
             if needs_fetch:
                 fresh = self._request(
                     venue, instrument, interval,
@@ -208,10 +227,15 @@ class AngelOneIndexHistoryClient:
                 fresh = fresh.loc[[stamp.date() < session_date for stamp in fresh.index]]
                 merged = pd.concat([cached, fresh]).sort_index()
                 merged = merged.loc[~merged.index.duplicated(keep="last")]
-                if not merged.empty:
-                    self._write_cache(path, merged)
+                if merged.empty or merged.index[-1].date() != expected_previous_session:
+                    raise RuntimeError(
+                        f"Stale {timeframe} history for {underlying}: expected latest candle "
+                        f"on {expected_previous_session.isoformat()}."
+                    )
+                self._write_cache(path, merged)
                 native_frames[timeframe] = merged
-                sources[timeframe] = "ANGELONE_HISTORICAL" if not fresh.empty else "CACHE_STALE"
+                fresh_is_current = not fresh.empty and fresh.index[-1].date() == expected_previous_session
+                sources[timeframe] = "ANGELONE_HISTORICAL" if fresh_is_current else "CACHE_CURRENT"
             else:
                 native_frames[timeframe] = cached
                 sources[timeframe] = "CACHE_CURRENT"
