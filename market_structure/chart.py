@@ -58,6 +58,26 @@ def build_market_structure_figure(
             font={"size": 9},
         )
 
+    # Consolidation areas are heuristic range candidates, never breakout signals.
+    for area in market_map.get("consolidation_ranges", []):
+        if not area.get("start_time") or not area.get("end_time"):
+            continue
+        figure.add_shape(
+            type="rect", xref="x", yref="y",
+            x0=pd.Timestamp(area["start_time"]),
+            x1=pd.Timestamp(area["end_time"]),
+            y0=float(area["low"]), y1=float(area["high"]),
+            line={"width": 1, "dash": "dot"},
+            fillcolor="rgba(148,163,184,0.08)", layer="below",
+        )
+        figure.add_annotation(
+            x=pd.Timestamp(area["start_time"]), y=float(area["high"]),
+            xref="x", yref="y",
+            text=f'Range candidate · {area.get("timeframe", "")}',
+            showarrow=False, xanchor="left", yanchor="bottom",
+            font={"size": 8},
+        )
+
     # CPR and previous period reference levels are immutable for the session.
     cpr = market_map.get("cpr", {})
     for key, label, dash in (
