@@ -8,7 +8,7 @@ import pandas as pd
 
 from market_structure.engine import (
     _channels, _cluster_zones, _consolidation_ranges, _fibonacci_levels, _annotate_zone_states, _trendlines, _zone_reaction_markers, _zone_role_reversals, build_daily_market_map,
-    calculate_cpr, save_daily_market_map,
+    calculate_cpr, save_daily_market_map, _normalise_frame,
 )
 
 
@@ -25,6 +25,15 @@ def daily_frame():
 
 
 class MarketStructureTests(unittest.TestCase):
+
+    def test_normalizer_rejects_duplicate_candle_timestamps(self):
+        stamp = pd.Timestamp("2026-12-08 09:15", tz=IST)
+        frame = pd.DataFrame(
+            {"High": [101.0, 102.0], "Low": [99.0, 100.0], "Close": [100.0, 101.0]},
+            index=pd.DatetimeIndex([stamp, stamp]),
+        )
+        with self.assertRaisesRegex(ValueError, "Duplicate market-structure candle timestamps"):
+            _normalise_frame(frame)
 
     def test_swing_points_include_right_side_confirmation_timestamp(self):
         index = pd.date_range("2026-12-01", periods=7, freq="D", tz=IST)
