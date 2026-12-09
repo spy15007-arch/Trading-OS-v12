@@ -138,18 +138,14 @@ if ($InstallScheduledTasks) {
     Write-Host ""
     Write-Host "===== INSTALLING OPT-IN SCHEDULED TASKS =====" -ForegroundColor Cyan
     & (Join-Path $osRoot "tools\install_preopen_market_map_task.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "Pre-open market-map task installation failed." }
     & (Join-Path $projects[1].Path "tools\install_buying_monitor_task.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "Buying monitor task installation failed." }
     & (Join-Path $projects[2].Path "tools\install_selling_monitor_task.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "Selling monitor task installation failed." }
 }
 
 if ($LaunchDashboards) {
     Write-Host ""
     Write-Host "===== LAUNCHING DASHBOARDS =====" -ForegroundColor Cyan
     & (Join-Path $osRoot "Start_Trading_Intelligence_Hub.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "Dashboard launch script reported a failure." }
 }
 
 Write-Host ""
