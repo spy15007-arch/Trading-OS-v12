@@ -103,7 +103,8 @@ foreach ($project in $projects) {
 Write-Host ""
 Write-Host "===== FETCH AND FAST-FORWARD UPDATE =====" -ForegroundColor Cyan
 foreach ($project in $projects) {
-    Invoke-Git -Directory $project.Path -GitArguments @("fetch", "origin", $project.Branch) | Out-Null
+    $refspec = "+refs/heads/$($project.Branch):refs/remotes/origin/$($project.Branch)"
+    Invoke-Git -Directory $project.Path -GitArguments @("fetch", "origin", $refspec) | Out-Null
     $remoteRef = "origin/$($project.Branch)"
     $localHead = Invoke-Git -Directory $project.Path -GitArguments @("rev-parse", "HEAD")
     $remoteHead = Invoke-Git -Directory $project.Path -GitArguments @("rev-parse", $remoteRef)
