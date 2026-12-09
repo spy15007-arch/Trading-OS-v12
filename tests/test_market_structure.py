@@ -227,6 +227,43 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(channels[0]["direction"], "ASCENDING")
         self.assertEqual(channels[0]["status"], "CONFIRMED_PARALLEL_CHANNEL")
 
+
+    def test_trendline_is_invalidated_by_completed_close_through_support(self):
+        index = pd.date_range("2026-12-01", periods=4, freq="10D", tz=IST)
+        points = [
+            {"kind": "SUPPORT", "price": price, "time": stamp, "timeframe": "1d"}
+            for price, stamp in zip([100, 110, 120], index[:3])
+        ]
+        frame = pd.DataFrame({
+            "Open": [101, 111, 121, 100],
+            "High": [103, 113, 123, 102],
+            "Low": [99, 109, 119, 98],
+            "Close": [101, 111, 121, 100],
+        }, index=index)
+        lines = _trendlines(points, {"1d": frame})
+        support = next(line for line in lines if line["role"] == "SUPPORT")
+        self.assertEqual(support["confirmed_swings"], 3)
+        self.assertEqual(support["status"], "INVALIDATED")
+        self.assertEqual(support["violation_count"], 1)
+        self.assertEqual(support["first_violation_time"], index[3].isoformat())
+
+    def test_three_touch_trendline_remains_confirmed_without_close_violation(self):
+        index = pd.date_range("2026-12-01", periods=4, freq="10D", tz=IST)
+        points = [
+            {"kind": "SUPPORT", "price": price, "time": stamp, "timeframe": "1d"}
+            for price, stamp in zip([100, 110, 120], index[:3])
+        ]
+        frame = pd.DataFrame({
+            "Open": [101, 111, 121, 131],
+            "High": [103, 113, 123, 133],
+            "Low": [99, 109, 119, 129],
+            "Close": [101, 111, 121, 131],
+        }, index=index)
+        lines = _trendlines(points, {"1d": frame})
+        support = next(line for line in lines if line["role"] == "SUPPORT")
+        self.assertEqual(support["status"], "CONFIRMED_THREE_TOUCH")
+        self.assertEqual(support["violation_count"], 0)
+
     def test_single_timeframe_repeated_swings_are_not_strong_confluence(self):
         points = [
             {"kind": "SUPPORT", "price": 100.0, "timeframe": "5m"},
