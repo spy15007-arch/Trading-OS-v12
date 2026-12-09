@@ -211,7 +211,7 @@ class AngelOneIndexHistoryClient:
         sources["4h"] = "DERIVED_FROM_1H"
         sources["20m"] = "DERIVED_FROM_5M"
         # Remove any incomplete bars according to their interval end timestamp.
-        durations = {"1d": 1440, "4h": 240, "1h": 60, "20m": 20, "15m": 15, "5m": 5}
+        durations = {"1d": 1440, "4h": 240, "1h": 60, "15m": 15, "5m": 5}
         for timeframe, frame in native_frames.items():
             minutes = durations[timeframe]
             ends = frame.index + pd.to_timedelta(minutes, unit="min")
@@ -219,7 +219,7 @@ class AngelOneIndexHistoryClient:
             if timeframe == "1d":
                 complete = [stamp.date() < session_date for stamp in frame.index]
             else:
-                # Reject partial final-session aggregates (e.g. 4h/20m bars
+                # Reject partial final-session aggregates (e.g. 4h bars
                 # whose nominal interval would extend beyond 15:30 IST).
                 close_times = [
                     pd.Timestamp.combine(stamp.date(), clock_time(15, 30)).tz_localize(IST)
