@@ -246,8 +246,12 @@ class AngelOneIndexHistoryClient:
                 cached_session_complete = pd.DatetimeIndex(cached_session.index).equals(
                     expected_session_starts[timeframe]
                 )
+            minimum_cached_bars = {"1d": 20, "1h": 80, "15m": 20, "5m": 20}[timeframe]
+            cached_has_depth = len(cached) >= minimum_cached_bars
+            if timeframe == "1h" and cached_has_depth:
+                cached_has_depth = len(_resample(cached, "4h")) >= 20
             needs_fetch = (
-                force_refresh or cached.empty or len(cached) < 20
+                force_refresh or cached.empty or not cached_has_depth
                 or cached.index[-1].date() < expected_previous_session
                 or not cached_session_complete
             )
