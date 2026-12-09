@@ -10,8 +10,8 @@ from market_structure.engine import build_daily_market_map
 from market_structure.history import AngelOneIndexHistoryClient
 from market_structure.store import MarketMapAlreadyExists, MarketMapStore
 
-REQUIRED_TIMEFRAMES = ("1d", "4h", "1h", "20m", "15m", "5m")
-MINIMUM_BARS = {"1d": 20, "4h": 20, "1h": 20, "20m": 20, "15m": 20, "5m": 20}
+REQUIRED_TIMEFRAMES = ("1d", "4h", "1h", "15m", "5m")
+MINIMUM_BARS = {"1d": 20, "4h": 20, "1h": 20, "15m": 20, "5m": 20}
 
 
 class MarketMapGenerationError(RuntimeError):
