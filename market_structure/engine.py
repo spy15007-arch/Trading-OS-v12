@@ -132,6 +132,65 @@ def _cluster_zones(points: list[dict], tolerance_pct: float) -> list[dict]:
     return sorted(zones, key=lambda z: z["mid"])
 
 
+def _consolidation_ranges(
+    frames: Mapping[str, pd.DataFrame],
+    *,
+    window: int = 10,
+    stride: int = 5,
+    max_range_pct: float = 0.0125,
+) -> list[dict]:
+    """Find conservative, heuristic range candidates from completed OHLC bars.
+
+    These are descriptive chart zones only; they are not breakout signals.
+    Overlapping qualifying windows are merged when their combined range remains
+    within the configured compression threshold.
+    """
+    if window < 3 or stride < 1 or not 0 < max_range_pct <= 0.05:
+        raise ValueError("Invalid consolidation detector parameters")
+    output: list[dict] = []
+    for timeframe in TIMEFRAME_WEIGHTS:
+        frame = frames.get(timeframe)
+        if frame is None or len(frame) < window:
+            continue
+        candidates: list[dict] = []
+        for start in range(0, len(frame) - window + 1, stride):
+            sample = frame.iloc[start:start + window]
+            high = float(sample["High"].max())
+            low = float(sample["Low"].min())
+            centre = float(sample["Close"].median())
+            if centre <= 0:
+                continue
+            width_pct = (high - low) / centre
+            if width_pct > max_range_pct:
+                continue
+            candidate = {
+                "timeframe": timeframe,
+                "start_time": pd.Timestamp(sample.index[0]).isoformat(),
+                "end_time": pd.Timestamp(sample.index[-1]).isoformat(),
+                "low": round(low, 4),
+                "high": round(high, 4),
+                "width_pct": round(width_pct, 6),
+                "bars": window,
+                "status": "CONSOLIDATION_CANDIDATE",
+                "basis": "rolling range-compression heuristic; not a breakout signal",
+            }
+            if candidates and pd.Timestamp(candidate["start_time"]) <= pd.Timestamp(candidates[-1]["end_time"]):
+                previous = candidates[-1]
+                merged_low = min(float(previous["low"]), low)
+                merged_high = max(float(previous["high"]), high)
+                merged_width = (merged_high - merged_low) / centre
+                if merged_width <= max_range_pct:
+                    previous["end_time"] = candidate["end_time"]
+                    previous["low"] = round(merged_low, 4)
+                    previous["high"] = round(merged_high, 4)
+                    previous["width_pct"] = round(merged_width, 6)
+                    previous["bars"] += stride
+                    continue
+            candidates.append(candidate)
+        output.extend(candidates)
+    return output
+
+
 def _trendlines(points: list[dict]) -> list[dict]:
     lines = []
     for timeframe in ("1d", "4h", "1h", "20m", "15m", "5m"):
@@ -331,6 +390,7 @@ def build_daily_market_map(
         "previous_week": {"pwh": round(prev_week_high, 4), "pwl": round(prev_week_low, 4)},
         "cpr": calculate_cpr(float(prev["High"]), float(prev["Low"]), latest_close),
         "zones": zones,
+        "consolidation_ranges": _consolidation_ranges(cleaned),
         "trendlines": trendlines,
         "channels": _channels(trendlines),
         "fibonacci": _fibonacci_levels(points),
