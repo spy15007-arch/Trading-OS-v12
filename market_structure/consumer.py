@@ -41,6 +41,7 @@ def read_market_map_status(
                 "underlying": symbol,
                 "session_date": day.isoformat(),
                 "status": "LOCKED",
+                "market_map": snapshot,
                 "generated_at_ist": snapshot.get("generated_at_ist"),
                 "cpr": snapshot.get("cpr", {}),
                 "previous_session": snapshot.get("previous_session", {}),
