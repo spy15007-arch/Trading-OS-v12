@@ -82,7 +82,6 @@ class IndexHistoryTests(unittest.TestCase):
             ["ONE_DAY", "ONE_HOUR", "FIFTEEN_MINUTE", "FIVE_MINUTE"])
         self.assertTrue(all(call["exchange"] == "BSE" and call["symboltoken"] == "12345" for call in api.calls))
         self.assertEqual(sources["4h"], "DERIVED_FROM_1H")
-        self.assertEqual(sources["20m"], "DERIVED_FROM_5M")
         self.assertEqual(set(frames), {"1d", "4h", "1h", "15m", "5m"})
 
     def test_four_hour_resampling_is_session_aligned_and_never_mixes_days(self):
@@ -146,7 +145,6 @@ class IndexHistoryTests(unittest.TestCase):
                 as_of=datetime(2026, 12, 8, 8, 30, tzinfo=IST))
         # The final 5-minute bar ends at 15:35 and is not a completed exchange bar.
         self.assertNotIn(pd.Timestamp("2026-12-07 15:30", tz=IST), frames["5m"].index)
-        self.assertTrue(all(stamp.time().strftime("%H:%M") < "15:30" for stamp in frames["20m"].index))
 
 
 if __name__ == "__main__":
