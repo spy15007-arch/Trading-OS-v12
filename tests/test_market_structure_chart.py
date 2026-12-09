@@ -145,6 +145,7 @@ class MarketStructureChartTests(unittest.TestCase):
         figure = build_market_structure_figure(self.candles, market_map)
         labels = [str(item.text) for item in figure.layout.annotations]
         self.assertTrue(any("SUPPORT → RESISTANCE" in label for label in labels))
+        self.assertTrue(any("rgba(239,68,68" in str(shape.fillcolor) for shape in figure.layout.shapes))
 
     def test_renders_zone_reaction_candidate_arrows(self):
         market_map = dict(self.market_map)
