@@ -253,8 +253,16 @@ def main() -> None:
         st.caption("Only one provider may be launched from this control centre at a time.")
     with status_col:
         left, right = st.columns(2)
-        left.metric("Angel One", str(angel_status.get("connection", "NOT STARTED")).upper())
-        right.metric("m.Stock", str(mstock_status.get("connection", "NOT STARTED")).upper())
+        left.metric(
+            "Angel One · socket / ticks",
+            f"{str(angel_status.get('connection', 'NOT STARTED')).upper()} / "
+            f"{str(angel_status.get('status', 'UNKNOWN')).upper()}",
+        )
+        right.metric(
+            "m.Stock · socket / ticks",
+            f"{str(mstock_status.get('connection', 'NOT STARTED')).upper()} / "
+            f"{str(mstock_status.get('status', 'UNKNOWN')).upper()}",
+        )
 
     other_running = mstock_running if provider == "Angel One" else angel_running
     selected_running = angel_running if provider == "Angel One" else mstock_running
@@ -267,11 +275,20 @@ def main() -> None:
         st.warning(f"The other provider is already active. Stop it before connecting {provider}.")
 
     if selected_running:
-        st.success(
-            f"{provider} connection: {str(selected_status.get('connection', 'STARTING')).upper()} · "
-            f"ticks: {int(selected_status.get('tick_count', 0) or 0)} · "
-            f"last tick: {selected_status.get('last_tick_ist', 'not received')}"
-        )
+        connection_label = str(selected_status.get("connection", "STARTING")).upper()
+        health_label = str(selected_status.get("status", "UNKNOWN")).upper()
+        if feed_is_active(selected_status):
+            st.success(
+                f"{provider} exchange feed: RECEIVING · "
+                f"ticks: {int(selected_status.get('tick_count', 0) or 0)} · "
+                f"last tick: {selected_status.get('last_tick_ist', 'not received')}"
+            )
+        else:
+            st.warning(
+                f"{provider} socket: {connection_label} · exchange-tick health: {health_label}. "
+                "Do not treat this connection as live market data until fresh ticks resume. "
+                f"Last tick: {selected_status.get('last_tick_ist', 'not received')}."
+            )
         if selected_process is not None and selected_process.poll() is None:
             if st.button(f"DISCONNECT {provider.upper()} · READ ONLY", key="disconnect_selected_broker"):
                 try:
