@@ -85,6 +85,25 @@ class ElliottCandidateTests(unittest.TestCase):
         result = analyse_elliott_candidates(points)["timeframes"]["1d"]
         self.assertEqual(result["status"], "UNCLEAR")
 
+
+    def test_pivot_is_not_accepted_until_its_confirmation_time_is_later(self):
+        points = pivots([100, 110, 104, 125, 115, 132])
+        points[3]["confirmation_time"] = points[3]["time"]
+        result = analyse_elliott_candidates(points)["timeframes"]["1d"]
+        self.assertEqual(result["status"], "UNCLEAR")
+
+    def test_naive_pivot_timestamps_are_rejected(self):
+        points = pivots([100, 110, 104, 125, 115, 132])
+        points[0]["time"] = "2026-11-01T09:15:00"
+        result = analyse_elliott_candidates(points)["timeframes"]["1d"]
+        self.assertEqual(result["status"], "UNCLEAR")
+
+    def test_same_instant_with_different_timezone_offsets_is_still_ambiguous(self):
+        points = pivots([100, 110, 104, 125, 115, 132])
+        points[1]["time"] = "2026-11-01T03:45:00+00:00"
+        result = analyse_elliott_candidates(points)["timeframes"]["1d"]
+        self.assertEqual(result["status"], "UNCLEAR")
+
     def test_only_daily_four_hour_and_one_hour_are_considered(self):
         points = pivots([100, 110, 104, 125, 115, 132], timeframe="5m")
         result = analyse_elliott_candidates(points)
