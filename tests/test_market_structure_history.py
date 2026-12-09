@@ -227,7 +227,7 @@ class IndexHistoryTests(unittest.TestCase):
 
             api.rows = full_regular_session_rows()
             frames, _ = client.fetch_timeframes("NIFTY", "NSE", "123", **kwargs)
-            self.assertEqual(len(frames["5m"]), 75)
+            self.assertEqual(len(frames["5m"]), 20 * 75)
             self.assertEqual(len(api.calls), 8)
 
     def test_stale_history_without_previous_session_candle_fails_closed(self):
