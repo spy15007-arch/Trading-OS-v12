@@ -19,6 +19,7 @@ def build_market_structure_figure(
     title: str = "Index market structure",
     ema_columns: tuple[str, ...] = ("EMA_5", "EMA_20", "EMA_50"),
     show_fibonacci_extensions: bool = False,
+    show_elliott_wave: bool = False,
 ) -> go.Figure:
     """Render candles with fixed CPR, S/R zones, trendlines, channels and Fib levels."""
     if candles is None or candles.empty:
@@ -195,6 +196,29 @@ def build_market_structure_figure(
                 customdata=[[p.get("timeframe", ""), p.get("kind", "")] for p in valid],
                 hovertemplate="%{x}<br>%{y:.2f}<br>%{customdata[0]} %{customdata[1]}<extra></extra>",
             ))
+
+    # Elliott labels are opt-in; only rule-validated candidate sequences are drawn.
+    # Ambiguous alternatives remain separately named rather than being collapsed.
+    if show_elliott_wave:
+        wave_map = market_map.get("elliott_wave", {})
+        for timeframe, result in wave_map.get("timeframes", {}).items():
+            for alternate_index, candidate in enumerate(result.get("candidates", []), start=1):
+                labels = candidate.get("labels", [])
+                if len(labels) < 6:
+                    continue
+                suffix = f" · alternate {alternate_index}" if len(result.get("candidates", [])) > 1 else ""
+                figure.add_trace(go.Scatter(
+                    x=[pd.Timestamp(point["time"]) for point in labels],
+                    y=[float(point["price"]) for point in labels],
+                    mode="lines+markers+text",
+                    name=f'Elliott {timeframe} {candidate.get("direction", "candidate")}{suffix}',
+                    text=[f'({point["wave_label"]})' for point in labels],
+                    textposition="top center",
+                    marker={"symbol": "circle", "size": 7},
+                    line={"width": 1.5, "dash": "dot"},
+                    customdata=[[point.get("confirmation_time", "")] for point in labels],
+                    hovertemplate="%{x}<br>%{y:.2f}<br>%{text}<br>Pivot confirmed: %{customdata[0]}<extra></extra>",
+                ))
 
     # Live EMA overlays are optional and never alter the fixed map.
     for column in ema_columns:
