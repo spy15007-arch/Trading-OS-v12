@@ -141,6 +141,21 @@ class PreopenMarketMapServiceTests(unittest.TestCase):
                 )
             self.assertEqual(store.status("NIFTY", SESSION)["status"], "MISSING")
 
+
+    def test_map_is_not_persisted_if_calculation_crosses_cutoff(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = MarketMapStore(Path(folder))
+            late = datetime(2026, 12, 8, 9, 15, tzinfo=IST)
+            times = [GENERATED, late]
+            with self.assertRaisesRegex(MarketMapGenerationError, "finished at or after 09:15"):
+                run_preopen(
+                    FakeHistoryClient(make_frames()), store,
+                    symbol="BANKNIFTY", exchange="NSE", token="123",
+                    session_date=SESSION, generated_at=GENERATED,
+                    clock=lambda: times.pop(0),
+                )
+            self.assertEqual(store.status("BANKNIFTY", SESSION)["status"], "MISSING")
+
     def test_rejects_vix_as_underlying(self):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(ValueError, "Unsupported index underlying"):
