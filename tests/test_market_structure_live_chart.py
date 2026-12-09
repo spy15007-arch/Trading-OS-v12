@@ -47,14 +47,7 @@ class LiveIndexChartTests(unittest.TestCase):
         self.assertEqual(health["status"], "FRESH")
         self.assertEqual(health["completed_candles"], 2)
 
-    def test_excludes_unfinished_current_bucket(self):
-        frame, _ = read_live_index_candles(
-            self.path, "NIFTY", DAY, datetime(2026, 12, 9, 9, 24, tzinfo=IST)
-        )
-        self.assertEqual(len(frame), 1)
-
-
-    def test_forming_bucket_refreshes_feed_health_but_is_not_plotted(self):
+    def test_excludes_unfinished_current_bucket_but_uses_it_for_feed_freshness(self):
         frame, health = read_live_index_candles(
             self.path, "NIFTY", DAY, datetime(2026, 12, 9, 9, 24, 55, tzinfo=IST)
         )
