@@ -68,6 +68,18 @@ class MarketStructureChartTests(unittest.TestCase):
         self.assertTrue(any("Range candidate" in str(item.text) for item in figure.layout.annotations))
         self.assertIn("locked", figure.layout.title.text)
 
+
+    def test_invalidated_trendline_is_visually_distinct(self):
+        market_map = dict(self.market_map)
+        market_map["trendlines"] = [{
+            "timeframe": "1h", "role": "SUPPORT", "status": "INVALIDATED",
+            "anchor_1": {"time": "2026-12-08T09:15:00+05:30", "price": 97},
+            "anchor_2": {"time": "2026-12-08T09:30:00+05:30", "price": 98},
+        }]
+        figure = build_market_structure_figure(self.candles, market_map)
+        line = next(trace for trace in figure.data if "INVALIDATED" in trace.name)
+        self.assertEqual(line.line.dash, "dot")
+
     def test_fibonacci_extensions_are_opt_in_to_keep_chart_clean(self):
         default_figure = build_market_structure_figure(self.candles, self.market_map)
         extended_figure = build_market_structure_figure(
