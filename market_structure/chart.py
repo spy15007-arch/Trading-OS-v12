@@ -97,6 +97,26 @@ def build_market_structure_figure(
                 hovertemplate="%{x}<br>%{y:.2f}<br>Role reversal confirmed<extra></extra>",
             ))
 
+    # Reaction arrows are descriptive completed-candle candidates, not entry signals.
+    for reaction in market_map.get("reaction_markers", []):
+        stamp = reaction.get("time")
+        if not stamp or reaction.get("price") is None:
+            continue
+        bullish = reaction.get("direction") == "BULLISH_REJECTION"
+        figure.add_trace(go.Scatter(
+            x=[pd.Timestamp(stamp)],
+            y=[float(reaction["price"])],
+            mode="markers",
+            name=f'{reaction.get("timeframe", "")} {reaction.get("zone_kind", "ZONE")} reaction candidate',
+            marker={
+                "symbol": "arrow-up" if bullish else "arrow-down",
+                "size": 11,
+                "angleref": "up" if bullish else "down",
+            },
+            customdata=[[reaction.get("status", ""), reaction.get("close"), reaction.get("zone_low"), reaction.get("zone_high")]],
+            hovertemplate="%{x}<br>%{y:.2f}<br>%{customdata[0]}<br>Close: %{customdata[1]}<br>Zone: %{customdata[2]}–%{customdata[3]}<extra></extra>",
+        ))
+
     # Consolidation areas are heuristic range candidates, never breakout signals.
     for area in market_map.get("consolidation_ranges", []):
         if not area.get("start_time") or not area.get("end_time"):
