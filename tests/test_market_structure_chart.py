@@ -17,7 +17,8 @@ class MarketStructureChartTests(unittest.TestCase):
             "High": [102, 103, 103, 104],
             "Low": [99, 100, 100, 100],
             "Close": [101, 102, 101, 103],
-            "EMA_5": [100.3, 100.8, 101.1, 101.5],\n            "EMA_20": [100.2, 100.7, 101.0, 101.4],
+            "EMA_5": [100.3, 100.8, 101.1, 101.5],
+            "EMA_20": [100.2, 100.7, 101.0, 101.4],
             "EMA_50": [99.8, 100.1, 100.4, 100.8],
         }, index=index)
         self.market_map = {
@@ -58,7 +59,8 @@ class MarketStructureChartTests(unittest.TestCase):
         figure = build_market_structure_figure(self.candles, self.market_map, title="NIFTY")
         names = [trace.name for trace in figure.data]
         self.assertIn("Price", names)
-        self.assertIn("EMA_5", names)\n        self.assertIn("EMA_20", names)
+        self.assertIn("EMA_5", names)
+        self.assertIn("EMA_20", names)
         self.assertIn("EMA_50", names)
         self.assertIn("Confirmed swing points", names)
         self.assertTrue(any("CONFIRMED_THREE_TOUCH" in name for name in names))
