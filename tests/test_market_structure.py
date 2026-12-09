@@ -112,6 +112,19 @@ class MarketStructureTests(unittest.TestCase):
         self.assertEqual(events[0]["new_role"], "SUPPORT")
         self.assertEqual(events[0]["retest_time"], index[3].isoformat())
 
+    def test_breakout_on_first_bar_after_zone_touch_is_detected(self):
+        index = pd.date_range("2026-12-08 09:15", periods=2, freq="5min", tz=IST)
+        frame = pd.DataFrame({
+            "Open": [99, 101], "High": [100, 103],
+            "Low": [98, 100.5], "Close": [99, 102],
+        }, index=index)
+        zone = {"kind": "RESISTANCE", "low": 99.5, "high": 100.0,
+                "last_touch_time": index[0].isoformat()}
+        events = _zone_role_reversals({"5m": frame}, [zone])
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["status"], "BREAKOUT_AWAITING_RETEST")
+        self.assertEqual(events[0]["break_time"], index[1].isoformat())
+
     def test_breakout_without_retest_remains_unconfirmed(self):
         index = pd.date_range("2026-12-08 09:15", periods=3, freq="5min", tz=IST)
         frame = pd.DataFrame({
