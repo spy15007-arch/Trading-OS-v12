@@ -68,6 +68,22 @@ class LiveIndexChartTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             read_live_index_candles(Path(self.folder.name) / "missing.csv", "NIFTY", DAY, datetime(2026, 12, 9, 9, 25, tzinfo=IST))
 
+    def test_rejects_candle_token_that_does_not_match_instrument_master(self):
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            read_live_index_candles(
+                self.path, "NIFTY", DAY,
+                datetime(2026, 12, 9, 9, 25, tzinfo=IST),
+                expected_token="99926000",
+            )
+
+    def test_rejects_non_numeric_expected_token(self):
+        with self.assertRaisesRegex(ValueError, "must be numeric"):
+            read_live_index_candles(
+                self.path, "NIFTY", DAY,
+                datetime(2026, 12, 9, 9, 25, tzinfo=IST),
+                expected_token="NIFTY",
+            )
+
     def test_rejects_timezone_naive_source_timestamps(self):
         frame = pd.read_csv(self.path)
         frame.loc[0, "timestamp"] = "2026-12-09T09:15:00"
