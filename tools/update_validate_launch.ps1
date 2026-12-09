@@ -23,14 +23,14 @@ $projects = @(
         Name = "Options Buying"
         Path = (Join-Path $userRoot "NIFTY-Options-Buying-Intelligence")
         Branch = "feature/shared-preopen-market-map-buying"
-        Compile = @("-m", "compileall", "-q", "app.py", "brokers", "core", "config", "paper", "risk", "strategies", "tests")
+        Compile = @("-m", "compileall", "-q", "app.py", "analytics", "brokers", "core", "config", "paper", "risk", "scripts", "strategies", "tests", "tools")
         Test = @("-m", "pytest", "-q")
     },
     @{
         Name = "Options Selling"
         Path = (Join-Path $userRoot "VIX-Options-Intelligence")
         Branch = "feature/shared-preopen-market-map-selling"
-        Compile = @("-m", "compileall", "-q", "app.py", "brokers", "dashboard", "data", "paper", "risk", "strategies", "tests")
+        Compile = @("-m", "compileall", "-q", "app.py", "analytics", "brokers", "dashboard", "data", "intelligence", "paper", "risk", "scripts", "strategies", "tests", "tools")
         Test = @("-m", "pytest", "-q")
     }
 )
