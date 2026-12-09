@@ -78,6 +78,13 @@ class ElliottCandidateTests(unittest.TestCase):
         self.assertEqual(result["status"], "AMBIGUOUS_ALTERNATES")
         self.assertEqual(len(result["candidates"]), 2)
 
+
+    def test_dual_pivot_on_same_candle_is_excluded_as_ambiguous(self):
+        points = pivots([100, 110, 104, 125, 115, 132])
+        points[1]["time"] = points[0]["time"]
+        result = analyse_elliott_candidates(points)["timeframes"]["1d"]
+        self.assertEqual(result["status"], "UNCLEAR")
+
     def test_only_daily_four_hour_and_one_hour_are_considered(self):
         points = pivots([100, 110, 104, 125, 115, 132], timeframe="5m")
         result = analyse_elliott_candidates(points)
