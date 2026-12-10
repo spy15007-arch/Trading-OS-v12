@@ -120,6 +120,15 @@ def classify_scan_status(valid_count: int, coverage: float, core_missing: list[s
     return "PARTIAL"
 
 
+def classify_history_quality(valid_bars: int, fresh_enough: bool) -> str:
+    """Keep insufficient IPO history distinct from stale or invalid market data."""
+    if not fresh_enough:
+        return "INVALID_OR_STALE"
+    if valid_bars < MIN_HISTORY_BARS:
+        return "INSUFFICIENT_HISTORY"
+    return "VALID"
+
+
 def _pid_is_running(pid: int) -> bool:
     """Return whether a local process exists; permission denial means it may be alive."""
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
@@ -266,20 +275,21 @@ def main() -> int:
             if source.startswith("CACHE_"):
                 cache_hits += 1
 
-            if len(frame) >= MIN_HISTORY_BARS and fresh_enough:
+            history_quality = classify_history_quality(len(frame), fresh_enough)
+            if history_quality == "VALID":
                 data_map[symbol] = frame
                 diagnostics.append({
                     "symbol": clean_symbol,
-                    "status": "VALID",
+                    "status": history_quality,
                     "source": source,
                     "valid_bars": len(frame),
                     "last_date": last_date.isoformat(),
                 })
-            elif fresh_enough and len(frame) < MIN_HISTORY_BARS:
+            elif history_quality == "INSUFFICIENT_HISTORY":
                 insufficient_history += 1
                 diagnostics.append({
                     "symbol": clean_symbol,
-                    "status": "INSUFFICIENT_HISTORY",
+                    "status": history_quality,
                     "source": source,
                     "valid_bars": len(frame),
                     "required_bars": MIN_HISTORY_BARS,
@@ -289,7 +299,7 @@ def main() -> int:
                 invalid_or_stale_history += 1
                 diagnostics.append({
                     "symbol": clean_symbol,
-                    "status": "INVALID_OR_STALE",
+                    "status": history_quality,
                     "source": source,
                     "valid_bars": len(frame),
                     "required_bars": MIN_HISTORY_BARS,
