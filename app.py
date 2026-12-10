@@ -21,6 +21,9 @@ MAX_RESULTS = 30
 APP_DIR = Path(__file__).resolve().parent
 LIVE_DIR = APP_DIR / "reports" / "angelone_live"
 LIVE_STATUS_FILE = LIVE_DIR / "feed_status.json"
+SHARED_LIVE_STATUS_FILE = (
+    Path.home() / ".trading_intelligence" / "angelone_shared" / "feed_status.json"
+)
 LIVE_RUNNER = APP_DIR / "run_angelone_feed.py"
 EOD_DIR = APP_DIR / "reports" / "angelone_eod"
 EOD_STATUS_FILE = EOD_DIR / "status.json"
@@ -31,10 +34,30 @@ MSTOCK_RUNNER = APP_DIR / "run_mstock_feed.py"
 
 
 def read_equity_feed_status() -> dict:
-    try:
-        return json.loads(LIVE_STATUS_FILE.read_text(encoding="utf-8")) if LIVE_STATUS_FILE.exists() else {}
-    except (OSError, json.JSONDecodeError):
+    """Read the freshest copy of the shared feed heartbeat from either mirror."""
+    candidates = []
+    for status_path in (LIVE_STATUS_FILE, SHARED_LIVE_STATUS_FILE):
+        if not status_path.is_file():
+            continue
+        try:
+            payload = json.loads(status_path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                continue
+            stamp_text = payload.get("updated_at_ist")
+            if stamp_text:
+                stamp = datetime.fromisoformat(str(stamp_text))
+                if stamp.tzinfo is None:
+                    continue
+            else:
+                stamp = datetime.fromtimestamp(
+                    status_path.stat().st_mtime, tz=ZoneInfo("Asia/Kolkata")
+                )
+            candidates.append((stamp, payload))
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            continue
+    if not candidates:
         return {}
+    return max(candidates, key=lambda item: item[0])[1]
 
 
 def feed_heartbeat_is_active(status: dict, max_age_seconds: int = 25) -> bool:
@@ -254,15 +277,13 @@ def render_live_feed_panel() -> None:
     LIVE_DIR = REPORT_DIR / "angelone_live"
     LIVE_STATUS_FILE = LIVE_DIR / "feed_status.json"
     with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
-        try:
-            live_status = json.loads(LIVE_STATUS_FILE.read_text(encoding="utf-8")) if LIVE_STATUS_FILE.exists() else {}
-        except (OSError, json.JSONDecodeError):
-            live_status = {}
+        live_status = read_equity_feed_status()
         if not live_status:
             st.info("Live feed is not running. Start run_angelone_feed.py locally after configuring the ignored .env file.")
         else:
             connection = str(live_status.get("connection", "UNKNOWN")).upper()
             provider_status = str(live_status.get("equity_status", live_status.get("status", "UNKNOWN"))).upper()
+            heartbeat_active = feed_heartbeat_is_active(live_status)
             a, b, c, d = st.columns(4)
             a.metric("Connection", connection)
             b.metric("Instruments with ticks", int(live_status.get("instruments_with_ticks", 0)))
@@ -272,12 +293,21 @@ def render_live_feed_panel() -> None:
                 f"Provider {live_status.get('provider', 'UNKNOWN')} · "
                 f"Feed {live_status.get('feed_type', 'UNKNOWN')} · "
                 f"Updated {live_status.get('updated_at_ist', 'unknown')} · "
+                f"Heartbeat {'CURRENT' if heartbeat_active else 'EXPIRED/STOPPED'} · "
                 f"Last tick {live_status.get('last_tick_ist', 'not received')} · "
                 f"Universe {live_status.get('universe_size', live_status.get('expected_instruments', 'unknown'))} "
                 f"· Mapped {live_status.get('mapped_instruments', live_status.get('expected_instruments', 'unknown'))}"
             )
             if connection != "CONNECTED":
-                st.warning("Angel One feed is not connected. Live scans must remain disabled until the connection is healthy.")
+                st.warning(
+                    f"Angel One feed is {connection}. Live scans must remain disabled until "
+                    "the shared worker reconnects and fresh exchange ticks are received."
+                )
+            elif not heartbeat_active:
+                st.warning(
+                    "The last recorded socket state was CONNECTED, but its worker heartbeat has expired. "
+                    "Treat the feed as stopped; cached ticks cannot drive live scans."
+                )
             elif provider_status in {"WAITING_FOR_TICKS", "STALE"}:
                 market_now = datetime.now(ZoneInfo("Asia/Kolkata"))
                 regular_cash_hours = (
@@ -336,16 +366,36 @@ def render_live_feed_panel() -> None:
                     candidates_path = latest_summary_path.with_name(
                         latest_summary_path.name.replace("_summary.json", "_candidates.csv")
                     )
-                    if candidates_path.exists():
-                        try:
-                            intraday_candidates = pd.read_csv(candidates_path)
-                        except Exception as exc:
-                            st.warning(f"Could not read intraday scan candidates: {exc}")
+                    scan_status = str(intraday_summary.get("scan_status", "UNKNOWN")).upper()
+                    candidate_count = int(intraday_summary.get("candidate_count", 0) or 0)
+                    if scan_status == "COMPLETE" and candidate_count == 0:
+                        # Empty CSVs are intentionally written as a two-byte newline
+                        # when no candidates qualify. Do not parse them as a table.
+                        st.info("No qualifying intraday candidates met the rules. No-trade is valid.")
+                    elif candidate_count > 0:
+                        if not candidates_path.exists():
+                            st.warning(
+                                f"Scan reports {candidate_count} candidates, but the candidates CSV is missing. "
+                                "The shortlist is suppressed."
+                            )
                         else:
-                            if not intraday_candidates.empty:
-                                st.dataframe(intraday_candidates, width="stretch", hide_index=True)
-                            elif intraday_summary.get("scan_status") == "COMPLETE":
-                                st.info("No intraday candidates met the rules. No-trade is valid.")
+                            try:
+                                intraday_candidates = pd.read_csv(candidates_path)
+                            except pd.errors.EmptyDataError:
+                                st.warning(
+                                    "Scan reports candidates, but the candidates CSV is empty. "
+                                    "The shortlist is suppressed pending data repair."
+                                )
+                            except Exception as exc:
+                                st.warning(f"Could not read intraday scan candidates: {exc}")
+                            else:
+                                if not intraday_candidates.empty:
+                                    st.dataframe(intraday_candidates, width="stretch", hide_index=True)
+                                else:
+                                    st.warning(
+                                        f"Scan reports {candidate_count} candidates, but the CSV has no rows. "
+                                        "The shortlist is suppressed."
+                                    )
                     if intraday_summary.get("scan_status") != "COMPLETE":
                         st.warning(
                             f"Intraday shortlist suppressed: {intraday_summary.get('block_reason', 'feed coverage or data quality gate failed')}."
@@ -458,6 +508,17 @@ def render_after_hours_radar_panel() -> None:
                         f"{int(eod_status.get('missing_data_count', eod_status.get('unavailable', 0)) or 0)} "
                         "unavailable stocks were excluded; this is not a complete-universe scan."
                     )
+                    st.caption(
+                        f"Insufficient history: {int(eod_status.get('insufficient_history_count', 0) or 0)} · "
+                        f"Invalid/stale: {int(eod_status.get('invalid_or_stale_history_count', 0) or 0)} · "
+                        f"Unmapped: {int(eod_status.get('unmapped_equities', 0) or 0)}"
+                    )
+                    missing_core = eod_status.get("core_nifty100_missing", [])
+                    if missing_core:
+                        st.warning(
+                            "NIFTY 100 core coverage is incomplete. Missing: "
+                            + ", ".join(str(symbol) for symbol in missing_core)
+                        )
                 else:
                     st.success(
                         f"Completed using Angel One daily history through "
