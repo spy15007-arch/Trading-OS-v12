@@ -220,6 +220,8 @@ def main() -> int:
         diagnostics: list[dict] = []
         cache_hits = 0
         api_failures = 0
+        insufficient_history = 0
+        invalid_or_stale_history = 0
         mapped_items = list(stock_token_map.items())
 
         write_status(
@@ -261,10 +263,11 @@ def main() -> int:
                 last_date is not None
                 and 0 <= (target_date - last_date).days <= MAX_HISTORY_AGE_DAYS
             )
+            if source.startswith("CACHE_"):
+                cache_hits += 1
+
             if len(frame) >= MIN_HISTORY_BARS and fresh_enough:
                 data_map[symbol] = frame
-                if source == "CACHE_CURRENT":
-                    cache_hits += 1
                 diagnostics.append({
                     "symbol": clean_symbol,
                     "status": "VALID",
@@ -272,12 +275,24 @@ def main() -> int:
                     "valid_bars": len(frame),
                     "last_date": last_date.isoformat(),
                 })
+            elif fresh_enough and len(frame) < MIN_HISTORY_BARS:
+                insufficient_history += 1
+                diagnostics.append({
+                    "symbol": clean_symbol,
+                    "status": "INSUFFICIENT_HISTORY",
+                    "source": source,
+                    "valid_bars": len(frame),
+                    "required_bars": MIN_HISTORY_BARS,
+                    "last_date": last_date.isoformat(),
+                })
             else:
+                invalid_or_stale_history += 1
                 diagnostics.append({
                     "symbol": clean_symbol,
                     "status": "INVALID_OR_STALE",
                     "source": source,
                     "valid_bars": len(frame),
+                    "required_bars": MIN_HISTORY_BARS,
                     "last_date": last_date.isoformat() if last_date else "",
                 })
 
@@ -288,6 +303,8 @@ def main() -> int:
                 cache_hits=cache_hits,
                 api_requests=client.request_count,
                 api_failures=api_failures,
+                insufficient_history_count=insufficient_history,
+                invalid_or_stale_history_count=invalid_or_stale_history,
                 current_symbol=clean_symbol,
             )
 
@@ -386,6 +403,8 @@ def main() -> int:
             "core_nifty100_valid": core_valid,
             "core_nifty100_total": len(core_symbols),
             "core_nifty100_missing": core_missing,
+            "insufficient_history_count": insufficient_history,
+            "invalid_or_stale_history_count": invalid_or_stale_history,
             "minimum_coverage_required_pct": EOD_MIN_COVERAGE * 100,
             "historical_api_requests": client.request_count,
             "cache_hits": cache_hits,
@@ -420,6 +439,9 @@ def main() -> int:
             qualified_count=len(results) if scan_status in {"COMPLETE", "PARTIAL"} else 0,
             missing_data_count=len(symbols) - valid_count,
             core_nifty100_missing_count=len(core_missing),
+            core_nifty100_missing=core_missing,
+            insufficient_history_count=insufficient_history,
+            invalid_or_stale_history_count=invalid_or_stale_history,
             api_requests=client.request_count,
             cache_hits=cache_hits,
             api_failures=api_failures,
