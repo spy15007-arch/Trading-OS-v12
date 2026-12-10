@@ -13,6 +13,7 @@ import pandas as pd
 
 import run_after_hours_radar as radar
 from run_after_hours_radar import (
+    classify_history_quality,
     classify_scan_status,
     latest_completed_as_of,
     market_regime_from_history,
@@ -35,6 +36,11 @@ class AfterHoursRadarTests(unittest.TestCase):
     def test_weekend_scan_keeps_weekend_cutoff_for_provider_latest_bar_resolution(self):
         now = datetime(2026, 12, 12, 10, 0, tzinfo=IST)
         self.assertEqual(latest_completed_as_of(now).date().isoformat(), "2026-12-12")
+
+    def test_history_quality_distinguishes_short_but_fresh_history(self):
+        self.assertEqual(classify_history_quality(180, True), "INSUFFICIENT_HISTORY")
+        self.assertEqual(classify_history_quality(220, True), "VALID")
+        self.assertEqual(classify_history_quality(240, False), "INVALID_OR_STALE")
 
     def test_scan_status_is_complete_when_coverage_and_core_pass(self):
         self.assertEqual(classify_scan_status(751, 1.0, []), "COMPLETE")
