@@ -107,14 +107,17 @@ def load_instrument_master(
     *,
     max_cache_age_hours: int = 24,
     timeout: tuple[int, int] = (10, 45),
+    force_refresh: bool = False,
 ) -> list[dict[str, Any]]:
     """Load Angel One's public instrument master, refreshing a local cache daily."""
+    if not isinstance(force_refresh, bool):
+        raise TypeError("force_refresh must be a boolean.")
     cache = Path(cache_path) if cache_path else (
         Path.home() / ".trading_os_v12" / "angelone_scrip_master.json"
     )
     cache.parent.mkdir(parents=True, exist_ok=True)
 
-    if cache.exists():
+    if cache.exists() and not force_refresh:
         age_seconds = max(0.0, datetime.now(timezone.utc).timestamp() - cache.stat().st_mtime)
         if age_seconds <= max_cache_age_hours * 3600:
             try:
@@ -190,6 +193,20 @@ def load_universe_token_map(
 
     master = load_instrument_master(cache_path=cache_path)
     token_map, missing = build_symbol_token_map(symbols, master)
+
+    # The universe CSV can change before the daily instrument-master cache does.
+    # If any constituents are unmapped, refresh the Angel One master once before
+    # publishing exclusions. This prevents a 24-hour-old token map from hiding
+    # newly listed or newly tokenised NSE equities.
+    if missing:
+        refreshed_master = load_instrument_master(
+            cache_path=cache_path,
+            force_refresh=True,
+        )
+        refreshed_map, refreshed_missing = build_symbol_token_map(symbols, refreshed_master)
+        master = refreshed_master
+        token_map, missing = refreshed_map, refreshed_missing
+
     if core_symbols:
         validate_core_universe_coverage(core_symbols, token_map)
     coverage = len(token_map) / len(symbols)
