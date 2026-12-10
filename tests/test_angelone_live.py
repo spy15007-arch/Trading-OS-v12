@@ -1,6 +1,12 @@
 import unittest
+from unittest.mock import call, patch
 
-from scanner.live.angelone import build_index_spot_token_map, build_symbol_token_map, validate_core_universe_coverage
+from scanner.live.angelone import (
+    build_index_spot_token_map,
+    build_symbol_token_map,
+    load_universe_token_map,
+    validate_core_universe_coverage,
+)
 
 
 class AngelOneInstrumentMapTests(unittest.TestCase):
@@ -125,6 +131,51 @@ class AngelOneInstrumentMapTests(unittest.TestCase):
         )
         self.assertIn("RELIANCE.NS", mapped)
         self.assertEqual(missing, ["UNKNOWN.NS"])
+
+    def test_unmapped_constituent_triggers_one_forced_instrument_master_refresh(self):
+        initial_master = [self.master[0]]
+        refreshed_master = [
+            self.master[0],
+            {
+                "exch_seg": "NSE",
+                "instrumenttype": "",
+                "symbol": "NEWSTOCK-EQ",
+                "token": "98765",
+                "name": "NEWSTOCK",
+            },
+        ]
+        with patch(
+            "scanner.live.angelone.load_instrument_master",
+            side_effect=[initial_master, refreshed_master],
+        ) as load_master:
+            mapped, missing = load_universe_token_map(
+                ["RELIANCE.NS", "NEWSTOCK.NS"],
+                minimum_coverage=1.0,
+            )
+
+        self.assertEqual(mapped, {"RELIANCE.NS": "2885", "NEWSTOCK.NS": "98765"})
+        self.assertEqual(missing, [])
+        self.assertEqual(
+            load_master.call_args_list,
+            [
+                call(cache_path=None),
+                call(cache_path=None, force_refresh=True),
+            ],
+        )
+
+    def test_universe_with_complete_mapping_does_not_force_refresh(self):
+        with patch(
+            "scanner.live.angelone.load_instrument_master",
+            return_value=self.master,
+        ) as load_master:
+            mapped, missing = load_universe_token_map(
+                ["RELIANCE.NS", "TCS.NS"],
+                minimum_coverage=1.0,
+            )
+
+        self.assertEqual(len(mapped), 2)
+        self.assertEqual(missing, [])
+        load_master.assert_called_once_with(cache_path=None)
 
 
 if __name__ == "__main__":
