@@ -2,252 +2,252 @@
 
 - **Status:** COMPLETE
 - **Mode:** PRE_CLOSE_CHECK
-- **Generated:** 2026-12-10 05:22:26 IST
+- **Generated:** 2026-12-11 07:48:44 IST
 - **Universe / valid histories:** 751 / 731 (97.3%)
 - **Benchmark:** VALID
-- **Candidates:** 30 (FIRST-CANDLE 12; PRE-BREAKOUT 10; EARLY WATCH 8; RETEST 0)
-- **Market-event/anomaly alerts:** 98
+- **Candidates:** 30 (FIRST-CANDLE 3; PRE-BREAKOUT 10; EARLY WATCH 17; RETEST 0)
+- **Market-event/anomaly alerts:** 84
 - **Data note:** yfinance daily OHLCV is not a guaranteed real-time broker feed; a current-session daily bar can still be provisional.
 - **Anti-chase:** candidates after a 10%+ one-session upside move, possible liquidity sweeps or below-threshold turnover are suppressed.
 
-## ⚡ First-Candle Breakout (12)
+## ⚡ First-Candle Breakout (3)
 
-### 1. ATHERENERG — score 84.0
-- Price ₹2032.90; resistance ₹2021.50; breakout distance +0.56%
-- RSI 65.5; RVOL 1.57; RS vs Nifty +19.10%; extension 6.61%; 52W-high room 0.3%
-- Daily change +4.97%; gap +0.00%; engine RVOL 1.67; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹2032.90; reference stop ₹1930.79; risk 5.02%
+### 1. MOTILALOFS — score 82.0
+- Price ₹1279.50; resistance ₹1277.80; breakout distance +0.13%
+- RSI 70.2; RVOL 2.38; RS vs Nifty +14.02%; extension 6.34%; 52W-high room 0.9%
+- Daily change +4.46%; gap +0.14%; engine RVOL 2.73; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1279.50; reference stop ₹1212.82; risk 5.21%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 2. NYKAA — score 84.0
-- Price ₹370.40; resistance ₹368.85; breakout distance +0.42%
-- RSI 60.3; RVOL 1.07; RS vs Nifty -1.11%; extension 3.46%; 52W-high room 0.2%
-- Daily change +2.04%; gap +0.26%; engine RVOL 1.26; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹370.40; reference stop ₹355.85; risk 3.93%
+### 2. 360ONE — score 79.0
+- Price ₹1285.00; resistance ₹1255.00; breakout distance +2.39%
+- RSI 69.8; RVOL 1.18; RS vs Nifty +8.22%; extension 6.95%; 52W-high room 0.0%
+- Daily change +2.88%; gap -0.48%; engine RVOL 1.38; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1285.00; reference stop ₹1233.59; risk 4.00%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 3. DRREDDY — score 81.0
-- Price ₹1446.80; resistance ₹1441.80; breakout distance +0.35%
-- RSI 68.1; RVOL 1.42; RS vs Nifty +15.97%; extension 4.52%; 52W-high room 0.4%
-- Daily change +0.68%; gap +0.00%; engine RVOL 1.90; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹1446.80; reference stop ₹1401.80; risk 3.11%
+### 3. MCX — score 75.0
+- Price ₹4146.90; resistance ₹4137.70; breakout distance +0.22%
+- RSI 69.0; RVOL 1.03; RS vs Nifty +12.98%; extension 7.72%; 52W-high room 0.8%
+- Daily change +0.75%; gap -0.32%; engine RVOL 1.16; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹4146.90; reference stop ₹3945.09; risk 4.87%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 4. CPPLUS — score 81.0
-- Price ₹4524.60; resistance ₹4430.00; breakout distance +2.14%
-- RSI 67.5; RVOL 1.95; RS vs Nifty +8.44%; extension 7.71%; 52W-high room 2.1%
-- Daily change +7.08%; gap +0.22%; engine RVOL 3.00; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹4524.60; reference stop ₹4276.14; risk 5.49%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 5. ZENSARTECH — score 79.0
-- Price ₹586.05; resistance ₹582.00; breakout distance +0.70%
-- RSI 66.3; RVOL 1.36; RS vs Nifty +20.34%; extension 7.76%; 52W-high room 24.9%
-- Daily change +2.82%; gap +0.35%; engine RVOL 1.69; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹586.05; reference stop ₹556.29; risk 5.08%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 6. WIPRO — score 78.0
-- Price ₹202.36; resistance ₹202.00; breakout distance +0.18%
-- RSI 64.0; RVOL 1.03; RS vs Nifty +8.26%; extension 4.72%; 52W-high room 30.1%
-- Daily change +0.73%; gap -0.60%; engine RVOL 1.13; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹202.36; reference stop ₹194.27; risk 4.00%
-- 25% potential screen: YES (historical 52-week high distance; not a forecast)
-
-### 7. GAIL — score 77.0
-- Price ₹201.00; resistance ₹198.50; breakout distance +1.26%
-- RSI 72.9; RVOL 1.06; RS vs Nifty +5.07%; extension 6.37%; 52W-high room 0.0%
-- Daily change +2.34%; gap -0.29%; engine RVOL 1.09; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹201.00; reference stop ₹194.41; risk 3.28%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 8. LTM — score 76.0
-- Price ₹4546.80; resistance ₹4540.00; breakout distance +0.15%
-- RSI 63.9; RVOL 1.85; RS vs Nifty -6.49%; extension 5.86%; 52W-high room 38.7%
-- Daily change +1.71%; gap -0.00%; engine RVOL 2.26; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹4546.80; reference stop ₹4326.54; risk 4.84%
-- 25% potential screen: YES (historical 52-week high distance; not a forecast)
-
-### 9. VBL — score 75.0
-- Price ₹446.90; resistance ₹443.40; breakout distance +0.79%
-- RSI 60.2; RVOL 1.49; RS vs Nifty +0.55%; extension 3.77%; 52W-high room 24.1%
-- Daily change +2.64%; gap +0.37%; engine RVOL 1.47; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹446.90; reference stop ₹430.08; risk 3.76%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 10. JAYNECOIND — score 75.0
-- Price ₹98.50; resistance ₹97.48; breakout distance +1.05%
-- RSI 68.7; RVOL 1.85; RS vs Nifty -1.11%; extension 7.72%; 52W-high room 18.8%
-- Daily change +3.40%; gap +0.78%; engine RVOL 2.27; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹98.50; reference stop ₹93.90; risk 4.67%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 11. BIOCON — score 72.0
-- Price ₹389.80; resistance ₹384.15; breakout distance +1.47%
-- RSI 66.9; RVOL 1.47; RS vs Nifty -10.37%; extension 5.72%; 52W-high room 14.7%
-- Daily change +2.55%; gap +0.29%; engine RVOL 1.43; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹389.80; reference stop ₹375.20; risk 3.75%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 12. TENNIND — score 66.0
-- Price ₹467.65; resistance ₹464.50; breakout distance +0.68%
-- RSI 56.7; RVOL 1.65; RS vs Nifty -20.77%; extension 3.79%; 52W-high room 40.5%
-- Daily change +3.91%; gap +0.32%; engine RVOL 1.86; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹467.65; reference stop ₹442.93; risk 5.29%
-- 25% potential screen: YES (historical 52-week high distance; not a forecast)
 
 ## 🚀 Pre-Breakout (10)
 
-### 1. SHREEJISPG — score 84.0
-- Price ₹925.90; resistance ₹944.90; breakout distance -2.01%
-- RSI 67.8; RVOL 0.85; RS vs Nifty +22.88%; extension 2.07%; 52W-high room 2.0%
-- Daily change -0.43%; gap +0.03%; engine RVOL 0.79; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹925.90; reference stop ₹904.60; risk 2.30%
+### 1. INDHOTEL — score 87.0
+- Price ₹920.90; resistance ₹925.75; breakout distance -0.52%
+- RSI 65.4; RVOL 1.07; RS vs Nifty +16.61%; extension 3.35%; 52W-high room 1.4%
+- Daily change +1.81%; gap +0.30%; engine RVOL 1.09; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹920.90; reference stop ₹889.44; risk 3.42%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 2. DLF — score 84.0
-- Price ₹803.55; resistance ₹816.00; breakout distance -1.53%
-- RSI 66.1; RVOL 0.78; RS vs Nifty +9.29%; extension 3.24%; 52W-high room 1.6%
-- Daily change +2.23%; gap -0.25%; engine RVOL 0.76; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹803.55; reference stop ₹775.11; risk 3.54%
+### 2. BSE — score 83.0
+- Price ₹4114.50; resistance ₹4164.80; breakout distance -1.21%
+- RSI 65.5; RVOL 1.02; RS vs Nifty +14.26%; extension 4.71%; 52W-high room 7.8%
+- Daily change +1.64%; gap +0.05%; engine RVOL 1.21; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹4114.50; reference stop ₹3938.35; risk 4.28%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 3. ETERNAL — score 84.0
-- Price ₹379.40; resistance ₹382.00; breakout distance -0.68%
-- RSI 62.4; RVOL 0.68; RS vs Nifty +8.24%; extension 3.27%; 52W-high room 1.0%
-- Daily change +0.11%; gap -0.26%; engine RVOL 0.76; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹379.40; reference stop ₹364.96; risk 3.81%
+### 3. DIACABS — score 78.0
+- Price ₹394.80; resistance ₹397.45; breakout distance -0.67%
+- RSI 63.0; RVOL 1.00; RS vs Nifty +7.12%; extension 7.52%; 52W-high room 2.3%
+- Daily change +3.08%; gap +0.26%; engine RVOL 1.14; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹394.80; reference stop ₹367.33; risk 6.96%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 4. AUROPHARMA — score 82.0
-- Price ₹1890.70; resistance ₹1915.00; breakout distance -1.27%
-- RSI 63.6; RVOL 0.82; RS vs Nifty +2.43%; extension 3.51%; 52W-high room 3.5%
-- Daily change -1.27%; gap -0.52%; engine RVOL 0.91; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹1890.70; reference stop ₹1823.85; risk 3.54%
+### 4. SHREEJISPG — score 77.0
+- Price ₹927.90; resistance ₹944.90; breakout distance -1.80%
+- RSI 68.5; RVOL 2.06; RS vs Nifty +19.32%; extension 2.07%; 52W-high room 1.8%
+- Daily change +0.22%; gap +0.44%; engine RVOL 2.05; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹927.90; reference stop ₹909.35; risk 2.00%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 5. AXISBANK — score 79.0
-- Price ₹1427.00; resistance ₹1462.70; breakout distance -2.44%
-- RSI 62.0; RVOL 0.83; RS vs Nifty +4.90%; extension 3.13%; 52W-high room 2.5%
-- Daily change -1.86%; gap -0.35%; engine RVOL 0.93; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹1427.00; reference stop ₹1380.00; risk 3.29%
+### 5. ATHERENERG — score 77.0
+- Price ₹2006.00; resistance ₹2040.00; breakout distance -1.67%
+- RSI 62.3; RVOL 1.09; RS vs Nifty +16.16%; extension 4.68%; 52W-high room 2.9%
+- Daily change -1.32%; gap -0.26%; engine RVOL 1.17; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹2006.00; reference stop ₹1903.14; risk 5.13%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 6. INDIGO — score 79.0
-- Price ₹5675.00; resistance ₹5765.00; breakout distance -1.56%
-- RSI 62.5; RVOL 0.85; RS vs Nifty +3.77%; extension 3.17%; 52W-high room 1.6%
-- Daily change +1.70%; gap +0.36%; engine RVOL 1.09; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹5675.00; reference stop ₹5469.46; risk 3.62%
+### 6. BANKBARODA — score 77.0
+- Price ₹294.50; resistance ₹296.45; breakout distance -0.66%
+- RSI 71.6; RVOL 0.68; RS vs Nifty +15.00%; extension 6.11%; 52W-high room 7.1%
+- Daily change +0.70%; gap -0.36%; engine RVOL 0.88; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹294.50; reference stop ₹283.37; risk 3.78%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 7. HDFCBANK — score 78.0
-- Price ₹870.90; resistance ₹875.00; breakout distance -0.47%
-- RSI 69.7; RVOL 0.80; RS vs Nifty +14.15%; extension 4.47%; 52W-high room 13.7%
-- Daily change +0.22%; gap -0.13%; engine RVOL 0.91; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹870.90; reference stop ₹843.03; risk 3.20%
+### 7. MARICO — score 76.0
+- Price ₹928.00; resistance ₹950.50; breakout distance -2.37%
+- RSI 57.8; RVOL 0.92; RS vs Nifty +3.21%; extension 1.34%; 52W-high room 2.4%
+- Daily change -1.59%; gap +0.10%; engine RVOL 0.98; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹928.00; reference stop ₹915.20; risk 1.38%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 8. 360ONE — score 78.0
-- Price ₹1249.00; resistance ₹1250.00; breakout distance -0.08%
-- RSI 65.2; RVOL 0.76; RS vs Nifty +3.60%; extension 4.72%; 52W-high room 0.5%
-- Daily change +1.71%; gap -0.26%; engine RVOL 0.88; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹1249.00; reference stop ₹1199.11; risk 3.99%
+### 8. SONACOMS — score 73.0
+- Price ₹983.80; resistance ₹994.00; breakout distance -1.03%
+- RSI 71.3; RVOL 0.71; RS vs Nifty +12.25%; extension 6.11%; 52W-high room 1.0%
+- Daily change +0.62%; gap +0.00%; engine RVOL 0.79; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹983.80; reference stop ₹944.86; risk 3.96%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 9. PPLPHARMA — score 78.0
-- Price ₹253.77; resistance ₹256.90; breakout distance -1.22%
-- RSI 65.2; RVOL 0.95; RS vs Nifty +2.25%; extension 4.93%; 52W-high room 1.4%
-- Daily change -0.51%; gap +0.36%; engine RVOL 1.24; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹253.77; reference stop ₹240.48; risk 5.24%
+### 9. ENGINERSIN — score 72.0
+- Price ₹318.15; resistance ₹323.65; breakout distance -1.70%
+- RSI 61.9; RVOL 2.29; RS vs Nifty +7.24%; extension 5.62%; 52W-high room 1.7%
+- Daily change +5.05%; gap +0.05%; engine RVOL 2.68; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹318.15; reference stop ₹299.44; risk 5.88%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-### 10. ANANDRATHI — score 72.0
-- Price ₹2443.00; resistance ₹2478.40; breakout distance -1.43%
-- RSI 72.1; RVOL 1.08; RS vs Nifty +0.05%; extension 2.15%; 52W-high room 1.4%
-- Daily change +0.12%; gap -0.16%; engine RVOL 1.34; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹2443.00; reference stop ₹2392.38; risk 2.07%
+### 10. ANANDRATHI — score 67.0
+- Price ₹2449.50; resistance ₹2478.40; breakout distance -1.17%
+- RSI 73.2; RVOL 1.49; RS vs Nifty +1.74%; extension 2.19%; 52W-high room 1.2%
+- Daily change +0.27%; gap +0.44%; engine RVOL 1.85; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹2449.50; reference stop ₹2398.45; risk 2.08%
 - 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
-## 👀 Early Watch (8)
+## 👀 Early Watch (17)
 
-### 1. EMAMILTD — score 82.0
-- Price ₹419.60; resistance ₹434.40; breakout distance -3.41%
-- RSI 59.2; RVOL 1.35; RS vs Nifty +7.07%; extension 1.60%; 52W-high room 28.2%
-- Daily change -0.10%; gap -0.46%; engine RVOL 1.85; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹419.60; reference stop ₹411.85; risk 1.85%
+### 1. INDGN — score 82.0
+- Price ₹691.40; resistance ₹714.40; breakout distance -3.22%
+- RSI 65.3; RVOL 0.68; RS vs Nifty +7.11%; extension 3.87%; 52W-high room 3.3%
+- Daily change -1.27%; gap +0.10%; engine RVOL 0.85; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹691.40; reference stop ₹659.98; risk 4.54%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 2. PVRINOX — score 81.0
+- Price ₹1699.30; resistance ₹1747.00; breakout distance -2.73%
+- RSI 62.2; RVOL 0.63; RS vs Nifty +34.53%; extension 3.22%; 52W-high room 2.8%
+- Daily change +1.76%; gap +0.00%; engine RVOL 0.66; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1699.30; reference stop ₹1626.00; risk 4.31%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 3. DLF — score 81.0
+- Price ₹788.00; resistance ₹816.00; breakout distance -3.43%
+- RSI 58.3; RVOL 1.04; RS vs Nifty +9.48%; extension 1.12%; 52W-high room 3.5%
+- Daily change -1.94%; gap -0.32%; engine RVOL 1.08; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹788.00; reference stop ₹770.30; risk 2.25%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 4. CANBK — score 81.0
+- Price ₹136.00; resistance ₹140.30; breakout distance -3.06%
+- RSI 60.5; RVOL 1.31; RS vs Nifty -1.20%; extension 3.57%; 52W-high room 15.9%
+- Daily change +2.29%; gap +0.03%; engine RVOL 1.51; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹136.00; reference stop ₹130.39; risk 4.13%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 5. KOTAKBANK — score 79.0
+- Price ₹518.70; resistance ₹537.05; breakout distance -3.42%
+- RSI 64.1; RVOL 0.83; RS vs Nifty +14.48%; extension 2.68%; 52W-high room 3.5%
+- Daily change -0.02%; gap +0.45%; engine RVOL 0.92; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹518.70; reference stop ₹501.45; risk 3.33%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 6. LEMONTREE — score 79.0
+- Price ₹123.17; resistance ₹129.99; breakout distance -5.25%
+- RSI 54.4; RVOL 0.74; RS vs Nifty +5.21%; extension 0.24%; 52W-high room 35.5%
+- Daily change -0.21%; gap +0.00%; engine RVOL 0.95; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹123.17; reference stop ₹122.20; risk 0.79%
 - 25% potential screen: YES (historical 52-week high distance; not a forecast)
 
-### 2. LEMONTREE — score 82.0
-- Price ₹123.43; resistance ₹129.99; breakout distance -5.05%
-- RSI 55.1; RVOL 0.73; RS vs Nifty +7.01%; extension 0.48%; 52W-high room 35.2%
-- Daily change -1.31%; gap +0.18%; engine RVOL 0.90; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹123.43; reference stop ₹122.21; risk 0.99%
+### 7. UNIONBANK — score 77.0
+- Price ₹211.00; resistance ₹219.72; breakout distance -3.97%
+- RSI 59.1; RVOL 1.03; RS vs Nifty +3.94%; extension 1.88%; 52W-high room 4.1%
+- Daily change -0.57%; gap +0.00%; engine RVOL 1.23; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹211.00; reference stop ₹204.06; risk 3.29%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 8. AXISBANK — score 77.0
+- Price ₹1418.30; resistance ₹1462.70; breakout distance -3.04%
+- RSI 60.0; RVOL 0.65; RS vs Nifty +3.71%; extension 2.26%; 52W-high room 3.1%
+- Daily change -0.61%; gap +0.56%; engine RVOL 0.77; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1418.30; reference stop ₹1380.00; risk 2.70%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 9. SBIN — score 77.0
+- Price ₹1132.50; resistance ₹1181.60; breakout distance -4.16%
+- RSI 60.5; RVOL 0.59; RS vs Nifty +2.39%; extension 2.11%; 52W-high room 7.1%
+- Daily change +0.85%; gap +0.28%; engine RVOL 0.65; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1132.50; reference stop ₹1106.80; risk 2.27%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 10. CAMS — score 77.0
+- Price ₹736.40; resistance ₹772.00; breakout distance -4.61%
+- RSI 56.4; RVOL 1.23; RS vs Nifty -7.36%; extension 1.78%; 52W-high room 13.3%
+- Daily change +1.71%; gap -0.41%; engine RVOL 1.55; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹736.40; reference stop ₹713.60; risk 3.10%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 11. SHYAMMETL — score 76.0
+- Price ₹1359.00; resistance ₹1427.00; breakout distance -4.77%
+- RSI 62.5; RVOL 0.76; RS vs Nifty +15.77%; extension 3.03%; 52W-high room 5.0%
+- Daily change -0.90%; gap +0.02%; engine RVOL 0.94; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1359.00; reference stop ₹1291.09; risk 5.00%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 12. TATACONSUM — score 76.0
+- Price ₹1145.50; resistance ₹1185.80; breakout distance -3.40%
+- RSI 58.5; RVOL 0.87; RS vs Nifty +3.63%; extension 2.29%; 52W-high room 11.0%
+- Daily change -0.81%; gap +0.18%; engine RVOL 1.05; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1145.50; reference stop ₹1108.20; risk 3.26%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 13. AUROPHARMA — score 76.0
+- Price ₹1900.00; resistance ₹1956.40; breakout distance -2.88%
+- RSI 64.7; RVOL 1.00; RS vs Nifty +1.46%; extension 3.62%; 52W-high room 3.0%
+- Daily change +0.49%; gap +0.00%; engine RVOL 1.15; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1900.00; reference stop ₹1835.43; risk 3.40%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 14. GPPL — score 76.0
+- Price ₹172.77; resistance ₹181.89; breakout distance -5.01%
+- RSI 54.2; RVOL 1.37; RS vs Nifty +0.10%; extension 1.27%; 52W-high room 10.4%
+- Daily change +2.80%; gap -0.10%; engine RVOL 2.05; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹172.77; reference stop ₹165.15; risk 4.41%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 15. UNIMECH — score 75.0
+- Price ₹1955.10; resistance ₹2025.60; breakout distance -3.48%
+- RSI 61.3; RVOL 0.92; RS vs Nifty +12.44%; extension 5.22%; 52W-high room 3.6%
+- Daily change +1.08%; gap +1.33%; engine RVOL 1.16; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹1955.10; reference stop ₹1833.31; risk 6.23%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 16. FSL — score 75.0
+- Price ₹298.05; resistance ₹307.50; breakout distance -3.07%
+- RSI 58.7; RVOL 0.97; RS vs Nifty +6.19%; extension 3.64%; 52W-high room 17.6%
+- Daily change +1.41%; gap +0.71%; engine RVOL 1.56; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹298.05; reference stop ₹282.98; risk 5.06%
+- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
+
+### 17. MSUMI — score 74.0
+- Price ₹40.74; resistance ₹43.00; breakout distance -5.26%
+- RSI 56.5; RVOL 0.62; RS vs Nifty +0.14%; extension 0.90%; 52W-high room 29.7%
+- Daily change -0.54%; gap +0.00%; engine RVOL 0.83; data LAST_AVAILABLE_DAILY_BAR
+- Reference entry ₹40.74; reference stop ₹39.77; risk 2.38%
 - 25% potential screen: YES (historical 52-week high distance; not a forecast)
-
-### 3. IOC — score 82.0
-- Price ₹147.70; resistance ₹151.84; breakout distance -2.73%
-- RSI 60.3; RVOL 0.92; RS vs Nifty +0.20%; extension 2.90%; 52W-high room 25.2%
-- Daily change +1.86%; gap +0.69%; engine RVOL 0.98; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹147.70; reference stop ₹142.99; risk 3.19%
-- 25% potential screen: YES (historical 52-week high distance; not a forecast)
-
-### 4. BLUESTARCO — score 81.0
-- Price ₹1800.00; resistance ₹1849.80; breakout distance -2.69%
-- RSI 65.6; RVOL 0.67; RS vs Nifty +13.48%; extension 4.78%; 52W-high room 12.2%
-- Daily change +2.32%; gap +0.33%; engine RVOL 1.00; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹1800.00; reference stop ₹1716.28; risk 4.65%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 5. TATACONSUM — score 81.0
-- Price ₹1154.80; resistance ₹1185.80; breakout distance -2.61%
-- RSI 60.9; RVOL 0.87; RS vs Nifty +4.14%; extension 3.37%; 52W-high room 10.1%
-- Daily change +1.53%; gap -0.08%; engine RVOL 1.05; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹1154.80; reference stop ₹1114.32; risk 3.51%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 6. HINDPETRO — score 79.0
-- Price ₹388.00; resistance ₹404.60; breakout distance -4.10%
-- RSI 57.6; RVOL 1.19; RS vs Nifty +2.08%; extension 2.11%; 52W-high room 24.6%
-- Daily change +1.70%; gap +0.79%; engine RVOL 1.44; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹388.00; reference stop ₹373.76; risk 3.67%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 7. ICICIGI — score 78.0
-- Price ₹1711.70; resistance ₹1774.80; breakout distance -3.56%
-- RSI 56.1; RVOL 0.68; RS vs Nifty +6.08%; extension 1.01%; 52W-high room 17.1%
-- Daily change +0.99%; gap +0.24%; engine RVOL 0.91; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹1711.70; reference stop ₹1665.90; risk 2.68%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
-
-### 8. COROMANDEL — score 78.0
-- Price ₹2000.00; resistance ₹2054.00; breakout distance -2.63%
-- RSI 60.9; RVOL 0.77; RS vs Nifty -7.23%; extension 2.97%; 52W-high room 24.3%
-- Daily change +0.75%; gap -0.23%; engine RVOL 1.03; data LAST_AVAILABLE_DAILY_BAR
-- Reference entry ₹2000.00; reference stop ₹1918.61; risk 4.07%
-- 25% potential screen: NOT CONFIRMED (historical 52-week high distance; not a forecast)
 
 ## Market-event and anomaly watch
 
-- **AURIONPRO — CRITICAL — 19%+ upside move — DO NOT CHASE** | Day +20.00% | Gap +1.73% | RVOL 139.99 | Exceptional one-session move. Wait for a new base and verify executable prices and liquidity.
-- **AURIONPRO — HIGH — Unusual volume expansion** | Day +20.00% | Gap +1.73% | RVOL 139.99 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **ACI — HIGH — 10%+ upside move — WAIT FOR BASE** | Day +14.27% | Gap +0.47% | RVOL 52.96 | Strong one-session expansion; the scanner does not treat this as a fresh entry.
-- **ACI — HIGH — Unusual volume expansion** | Day +14.27% | Gap +0.47% | RVOL 52.96 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **VIKRAMSOLR — HIGH — 10%+ upside move — WAIT FOR BASE** | Day +13.98% | Gap +0.95% | RVOL 18.79 | Strong one-session expansion; the scanner does not treat this as a fresh entry.
-- **VIKRAMSOLR — HIGH — Unusual volume expansion** | Day +13.98% | Gap +0.95% | RVOL 18.79 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **CENTUM — HIGH — 10%+ upside move — WAIT FOR BASE** | Day +13.30% | Gap +8.51% | RVOL 26.52 | Strong one-session expansion; the scanner does not treat this as a fresh entry.
-- **CENTUM — HIGH — Large opening gap** | Day +13.30% | Gap +8.51% | RVOL 26.52 | Gap of at least 5% versus prior close; verify the cause and live tradability.
-- **CENTUM — HIGH — Unusual volume expansion** | Day +13.30% | Gap +8.51% | RVOL 26.52 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **RATEGAIN — HIGH — Unusual volume expansion** | Day +9.80% | Gap +0.62% | RVOL 4.06 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **DATAPATTNS — HIGH — Large opening gap** | Day +9.61% | Gap +6.80% | RVOL 10.21 | Gap of at least 5% versus prior close; verify the cause and live tradability.
-- **DATAPATTNS — HIGH — Unusual volume expansion** | Day +9.61% | Gap +6.80% | RVOL 10.21 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **HSCL — HIGH — Unusual volume expansion** | Day +8.88% | Gap +0.44% | RVOL 43.55 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **RRKABEL — HIGH — Unusual volume expansion** | Day +8.53% | Gap +0.57% | RVOL 3.18 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **ANTHEM — HIGH — Unusual volume expansion** | Day -7.58% | Gap -1.51% | RVOL 22.52 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **CPPLUS — HIGH — Unusual volume expansion** | Day +7.08% | Gap +0.22% | RVOL 3.00 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **BHARATFORG — HIGH — Large opening gap** | Day +6.80% | Gap +5.05% | RVOL 10.13 | Gap of at least 5% versus prior close; verify the cause and live tradability.
-- **BHARATFORG — HIGH — Unusual volume expansion** | Day +6.80% | Gap +5.05% | RVOL 10.13 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **PTCIL — HIGH — Unusual volume expansion** | Day -6.75% | Gap -0.04% | RVOL 4.10 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
-- **FORCEMOT — HIGH — Unusual volume expansion** | Day +6.47% | Gap +0.31% | RVOL 4.43 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **SAMMAANCAP — HIGH — Unusual volume expansion** | Day +8.66% | Gap -0.09% | RVOL 18.05 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **OLAELEC — HIGH — Unusual volume expansion** | Day +8.18% | Gap +0.80% | RVOL 8.03 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **GOKEX — HIGH — Unusual volume expansion** | Day +8.05% | Gap -0.06% | RVOL 7.03 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **MASTEK — HIGH — Unusual volume expansion** | Day +7.14% | Gap +0.33% | RVOL 25.19 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **NAUKRI — HIGH — Unusual volume expansion** | Day +6.78% | Gap -0.22% | RVOL 3.80 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **PWL — HIGH — Unusual volume expansion** | Day +6.70% | Gap +0.60% | RVOL 10.01 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **SUDEEPPHRM — HIGH — Unusual volume expansion** | Day +6.66% | Gap +2.09% | RVOL 3.87 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **TATAELXSI — HIGH — Unusual volume expansion** | Day +6.44% | Gap +0.46% | RVOL 11.43 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **ZENTEC — HIGH — Unusual volume expansion** | Day +6.35% | Gap +0.94% | RVOL 25.40 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **ETERNAL — HIGH — Unusual volume expansion** | Day +6.05% | Gap +0.69% | RVOL 4.48 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **CENTUM — HIGH — Unusual volume expansion** | Day -5.84% | Gap -1.03% | RVOL 4.31 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **KPITTECH — HIGH — Unusual volume expansion** | Day +5.80% | Gap -0.31% | RVOL 9.86 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **SONATSOFTW — HIGH — Unusual volume expansion** | Day +4.99% | Gap +0.06% | RVOL 3.75 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **CMSINFO — HIGH — Unusual volume expansion** | Day +4.60% | Gap +0.00% | RVOL 4.62 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **GODREJIND — HIGH — Unusual volume expansion** | Day +4.54% | Gap +0.20% | RVOL 7.77 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **SWIGGY — HIGH — Unusual volume expansion** | Day +4.36% | Gap -2.29% | RVOL 8.50 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **VIKRAMSOLR — HIGH — Unusual volume expansion** | Day -4.33% | Gap -1.78% | RVOL 3.68 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **DATAPATTNS — HIGH — Unusual volume expansion** | Day -4.20% | Gap +0.00% | RVOL 4.47 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **KITEX — HIGH — Unusual volume expansion** | Day +4.20% | Gap +1.90% | RVOL 9.42 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
+- **BBOX — HIGH — Unusual volume expansion** | Day +4.06% | Gap -0.17% | RVOL 4.47 | Latest reported volume is at least 3× the prior 20-session median. Provisional daily volume may be incomplete.
 
 These alerts are price/volume patterns only. They do not prove manipulation or identify participants.
 Moves of 10% or more are watch-only and must not be chased as fresh entries.
