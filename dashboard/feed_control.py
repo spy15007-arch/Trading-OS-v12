@@ -17,6 +17,7 @@ FEEDS = {
     "Angel One": {
         "runner": ROOT / "run_angelone_feed.py",
         "status": SHARED / "angelone_shared" / "feed_status.json",
+        "service_status": SHARED / "angelone_shared" / "supervisor_status.json",
         "pid_keys": ("supervisor_pid",),
     },
     "m.Stock": {
@@ -45,6 +46,15 @@ def provider_pid(provider: str, status: dict | None = None) -> int | None:
                 return value
         except (TypeError, ValueError):
             continue
+    service_path = FEEDS[provider].get("service_status")
+    if service_path:
+        try:
+            service = json.loads(service_path.read_text(encoding="utf-8"))
+            value = int(service.get("supervisor_pid") or 0)
+            if value > 0 and str(service.get("state", "")).upper() != "STOPPED":
+                return value
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
     return None
 
 
@@ -127,9 +137,17 @@ def stop_provider(provider: str) -> int:
         raise RuntimeError(f"No active {provider} process ID is available.")
     if not pid_is_running(pid):
         raise RuntimeError(f"{provider} process {pid} is no longer running; refresh the dashboard.")
+    if provider == "Angel One":
+        request_path = SHARED / "angelone_shared" / "dashboard_stop.request"
+        request_path.parent.mkdir(parents=True, exist_ok=True)
+        request_path.write_text(
+            json.dumps({"action": "STOP", "supervisor_pid": pid, "requested_at": datetime.now(IST).isoformat()}),
+            encoding="utf-8",
+        )
+        return pid
     try:
         if os.name == "nt":
-            # Both feed launchers create a dedicated process group; CTRL_BREAK is graceful.
+            # m.Stock is launched in a dedicated process group; CTRL_BREAK is graceful.
             os.kill(pid, signal.CTRL_BREAK_EVENT)
         else:
             os.kill(pid, signal.SIGINT)
