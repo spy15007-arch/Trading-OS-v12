@@ -182,6 +182,7 @@ def publish_service_state(state: str, restart_count: int, worker_pid: int | None
         "updated_at_ist": now_ist().isoformat(),
         "detail": detail,
         "log_file": str(LOG_FILE),
+        "control_channel": "dashboard_stop_file_v1",
         "broker_order_placement": "DISABLED",
         "market_data": "READ_ONLY",
     })
