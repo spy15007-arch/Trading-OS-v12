@@ -141,3 +141,13 @@ class FeedControlTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_dashboard_provider_buttons_are_never_disabled_and_refresh_after_actions(self):
+        source = Path(feed_control.__file__).read_text(encoding="utf-8")
+        renderer = source.split("def render_provider_controls", 1)[1]
+        self.assertIn('f"CONNECT {provider.upper()}"', renderer)
+        self.assertIn('f"STOP {provider.upper()}"', renderer)
+        self.assertNotIn("disabled=", renderer)
+        self.assertIn('if result.action == "started":\n                        st.rerun()', renderer)
+        self.assertIn('if result.action == "stop_requested":\n                        st.rerun()', renderer)
