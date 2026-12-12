@@ -364,7 +364,10 @@ def render_provider_controls(parent, key_prefix: str = "shared_feed") -> None:
                 width="stretch",
             ):
                 try:
-                    _show_control_result(parent, provider, "Connect", connect_provider(provider))
+                    result = connect_provider(provider)
+                    _show_control_result(parent, provider, "Connect", result)
+                    if result.action == "started":
+                        st.rerun()
                 except Exception as exc:
                     parent.error(f"{provider} Connect failed: {type(exc).__name__}: {exc}")
             if stop_col.button(
@@ -373,6 +376,9 @@ def render_provider_controls(parent, key_prefix: str = "shared_feed") -> None:
                 width="stretch",
             ):
                 try:
-                    _show_control_result(parent, provider, "Stop", stop_provider(provider))
+                    result = stop_provider(provider)
+                    _show_control_result(parent, provider, "Stop", result)
+                    if result.action == "stop_requested":
+                        st.rerun()
                 except Exception as exc:
                     parent.error(f"{provider} Stop failed: {type(exc).__name__}: {exc}")
