@@ -227,6 +227,7 @@ def main() -> int:
             )
             return {
                 "provider": "MSTOCK_TYPEA",
+                "runner_pid": os.getpid(),
                 "feed_type": "WEBSOCKET_FULL",
                 "connection": state["connection"],
                 "status": health,
