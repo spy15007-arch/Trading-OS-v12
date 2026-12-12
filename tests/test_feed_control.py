@@ -146,7 +146,8 @@ class FeedControlTests(unittest.TestCase):
         self.assertIn('f"STOP {provider.upper()}"', renderer)
         self.assertNotIn("disabled=", renderer)
         self.assertGreaterEqual(renderer.count("st.rerun()"), 2)
-        self.assertIn('if provider == "m.Stock":\\n                # CREATE_NEW_PROCESS_GROUP is ignored alongside CREATE_NEW_CONSOLE.', source)
+        self.assertIn('if provider == "m.Stock":', source)
+        self.assertIn('flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)', source)
         self.assertIn('flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)', source)
 
 
