@@ -39,7 +39,7 @@ class FeedControlTests(unittest.TestCase):
 
     def test_angel_stop_writes_pid_scoped_request(self):
         with tempfile.TemporaryDirectory() as directory:
-            request_path = Path(directory) / "dashboard_stop.request"
+            request_path = Path(directory) / "angelone_shared" / "dashboard_stop.request"
             with patch.object(feed_control, "read_provider_status", return_value={"supervisor_pid": 4321}), \
                  patch.object(feed_control, "provider_pid", return_value=4321), \
                  patch.object(feed_control, "pid_is_running", return_value=True), \
