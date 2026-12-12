@@ -18,11 +18,13 @@ FEEDS = {
         "runner": ROOT / "run_angelone_feed.py",
         "status": SHARED / "angelone_shared" / "feed_status.json",
         "service_status": SHARED / "angelone_shared" / "supervisor_status.json",
+        "launch_record": SHARED / "angelone_shared" / "dashboard_launch.json",
         "pid_keys": ("supervisor_pid",),
     },
     "m.Stock": {
         "runner": ROOT / "run_mstock_feed.py",
         "status": SHARED / "mstock_shared" / "feed_status.json",
+        "launch_record": SHARED / "mstock_shared" / "dashboard_launch.json",
         "pid_keys": ("runner_pid",),
     },
 }
@@ -39,6 +41,15 @@ def read_provider_status(provider: str) -> dict:
 
 def provider_pid(provider: str, status: dict | None = None) -> int | None:
     payload = status if status is not None else read_provider_status(provider)
+    launch_path = FEEDS[provider].get("launch_record")
+    if launch_path:
+        try:
+            launch = json.loads(launch_path.read_text(encoding="utf-8"))
+            value = int(launch.get("pid") or 0)
+            if value > 0 and pid_is_running(value):
+                return value
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
     service_path = FEEDS[provider].get("service_status")
     if service_path:
         try:
@@ -50,6 +61,8 @@ def provider_pid(provider: str, status: dict | None = None) -> int | None:
                 return value
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             pass
+    if str(payload.get("connection", "")).upper() == "STOPPED":
+        return None
     for key in FEEDS[provider]["pid_keys"]:
         try:
             value = int(payload.get(key) or 0)
@@ -100,6 +113,15 @@ def dashboard_stop_supported(provider: str) -> bool:
     """Return true only when the running feed understands this dashboard's graceful control path."""
     if provider == "m.Stock":
         return provider_pid(provider) is not None
+    launch_path = FEEDS[provider].get("launch_record")
+    if launch_path:
+        try:
+            launch = json.loads(launch_path.read_text(encoding="utf-8"))
+            if int(launch.get("pid") or 0) == (provider_pid(provider) or -1):
+                if launch.get("control_channel") == "dashboard_stop_file_v1":
+                    return True
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
     service_path = FEEDS[provider].get("service_status")
     if not service_path:
         return False
@@ -137,6 +159,19 @@ def connect_provider(provider: str) -> int:
         stdin=None,
         creationflags=flags,
     )
+    launch_path = FEEDS[provider].get("launch_record")
+    if launch_path:
+        launch_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = launch_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps({
+            "provider": provider,
+            "pid": int(process.pid),
+            "started_at": datetime.now(IST).isoformat(),
+            "control_channel": "dashboard_stop_file_v1" if provider == "Angel One" else "process_group_ctrl_break_v1",
+            "market_data": "READ_ONLY",
+            "broker_order_placement": "DISABLED",
+        }), encoding="utf-8")
+        temporary.replace(launch_path)
     return int(process.pid)
 
 
