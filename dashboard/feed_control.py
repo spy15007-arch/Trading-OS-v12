@@ -23,7 +23,7 @@ FEEDS = {
     "m.Stock": {
         "runner": ROOT / "run_mstock_feed.py",
         "status": SHARED / "mstock_shared" / "feed_status.json",
-        "pid_keys": ("launcher_pid", "runner_pid", "process_pid"),
+        "pid_keys": ("runner_pid",),
     },
 }
 
@@ -142,10 +142,12 @@ def stop_provider(provider: str) -> int:
     if provider == "Angel One":
         request_path = SHARED / "angelone_shared" / "dashboard_stop.request"
         request_path.parent.mkdir(parents=True, exist_ok=True)
-        request_path.write_text(
+        temporary = request_path.with_suffix(".request.tmp")
+        temporary.write_text(
             json.dumps({"action": "STOP", "supervisor_pid": pid, "requested_at": datetime.now(IST).isoformat()}),
             encoding="utf-8",
         )
+        temporary.replace(request_path)
         return pid
     try:
         if os.name == "nt":
