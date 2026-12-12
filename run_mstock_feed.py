@@ -227,6 +227,8 @@ def main() -> int:
             )
             return {
                 "provider": "MSTOCK_TYPEA",
+                "runner_pid": os.getpid(),
+                "launcher_pid": os.getppid(),
                 "feed_type": "WEBSOCKET_FULL",
                 "connection": state["connection"],
                 "status": health,
@@ -251,6 +253,12 @@ def main() -> int:
                 "shared_feed_dir": str(SHARED_DIR),
                 "candle_file": str(LOCAL_DIR / f"{now_ist().date().isoformat()}_5m.csv"),
             }
+
+    # Publish runner ownership before authentication so the dashboard can
+    # display STARTING and gracefully stop even while a local OTP is entered.
+    initial_status = status_payload()
+    write_json_atomic(SHARED_STATUS, initial_status)
+    write_json_atomic(LOCAL_STATUS, initial_status)
 
     def persist_loop() -> None:
         nonlocal last_candle_save

@@ -13,6 +13,15 @@ import streamlit as st
 from scanner.market_positioning import build_live_market_positioning
 from scanner.live.institutional_flows import fetch_institutional_data
 
+from dashboard.feed_control import (
+    connect_provider,
+    dashboard_stop_supported,
+    provider_is_running,
+    provider_pid,
+    read_provider_status,
+    stop_provider,
+)
+
 
 REPORT_DIR = Path("reports")
 REPORT_FILE = REPORT_DIR / "swing_scan.csv"
@@ -115,140 +124,63 @@ st.sidebar.markdown("**Market data:** READ ONLY")
 st.sidebar.markdown("**Broker order placement:** DISABLED")
 st.sidebar.caption("Signal research and paper tracking only. Manual execution remains separate.")
 st.sidebar.divider()
-st.sidebar.markdown("### ANGEL ONE SHARED FEED · READ ONLY")
-
-_equity_feed_status = read_equity_feed_status()
-_equity_feed_heartbeat = feed_heartbeat_is_active(_equity_feed_status)
-_equity_feed_process = st.session_state.get("equity_feed_process")
-_equity_feed_owned_running = (
-    _equity_feed_process is not None and _equity_feed_process.poll() is None
-)
-_equity_feed_running = _equity_feed_heartbeat or _equity_feed_owned_running
-_equity_now_ist = datetime.now(ZoneInfo("Asia/Kolkata"))
-_equity_feed_window_closed = _equity_now_ist.time() >= clock_time(15, 40)
-
-if _equity_feed_window_closed:
-    st.sidebar.info(
-        "NSE cash-market hours have ended. The WebSocket may wait without fresh ticks; "
-        "use the After-Hours Equity Radar below for completed-daily-candle analysis."
-    )
-
-if st.sidebar.button(
-    "CONNECT ANGEL ONE · READ ONLY",
-    type="primary",
-    width="stretch",
-    disabled=_equity_feed_running,
-):
-    try:
-        if not LIVE_RUNNER.exists():
-            raise FileNotFoundError(f"Feed runner not found: {LIVE_RUNNER}")
-        flags = 0
-        if sys.platform == "win32":
-            flags = (
-                getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            )
-        _started = subprocess.Popen(
-            [sys.executable, str(LIVE_RUNNER)],
-            cwd=str(APP_DIR),
-            creationflags=flags,
-        )
-        st.session_state["equity_feed_process"] = _started
-        st.sidebar.success(
-            f"Read-only feed console opened (PID {_started.pid}). "
-            "Keep that console open during the market session."
-        )
-    except Exception as exc:
-        st.sidebar.error(f"Could not start Angel One feed: {type(exc).__name__}: {exc}")
-
-if _equity_feed_running:
-    if _equity_feed_heartbeat:
-        _conn = str(_equity_feed_status.get("connection", "UNKNOWN")).upper()
-        _health = str(_equity_feed_status.get("status", "UNKNOWN")).upper()
-        st.sidebar.success(f"FEED RUNNER ACTIVE · {_conn} / {_health}")
-    else:
-        st.sidebar.info("FEED PROCESS STARTED · WAITING FOR FIRST STATUS UPDATE")
-    if _equity_feed_owned_running:
-        if st.sidebar.button("DISCONNECT FEED", width="stretch"):
-            try:
-                if sys.platform == "win32":
-                    _equity_feed_process.send_signal(signal.CTRL_BREAK_EVENT)
-                else:
-                    _equity_feed_process.send_signal(signal.SIGINT)
-                st.sidebar.info("Stop request sent. The feed will save its final status and exit.")
-            except Exception as exc:
-                st.sidebar.error(f"Could not send stop request: {type(exc).__name__}: {exc}")
-    else:
+def render_provider_sidebar(provider: str) -> None:
+    status = read_provider_status(provider)
+    running = provider_is_running(provider, status)
+    pid = provider_pid(provider, status)
+    connection = str(status.get("connection", "NOT STARTED")).upper()
+    health = str(status.get("status", "UNKNOWN")).upper()
+    st.sidebar.markdown(f"### {provider.upper()} · READ ONLY")
+    st.sidebar.caption(f"Process: {'RUNNING' if running else 'STOPPED'} · Socket: {connection} · Tick health: {health}")
+    if status:
         st.sidebar.caption(
-            "This feed was started outside this dashboard. Stop it with Ctrl+C in its PowerShell window."
+            f"Last tick: {status.get('last_tick_ist', 'not received')} · "
+            f"Ticks: {int(status.get('tick_count', 0) or 0)}"
         )
-else:
-    st.sidebar.warning("FEED RUNNER NOT ACTIVE · Connect to start market data.")
+    left, right = st.sidebar.columns(2)
+    if left.button(
+        f"CONNECT {provider.upper()} · READ ONLY",
+        key=f"connect_{provider.lower().replace('.', '').replace(' ', '_')}",
+        type="primary",
+        width="stretch",
+        disabled=running,
+    ):
+        try:
+            started_pid = connect_provider(provider)
+            st.sidebar.success(f"{provider} started from this dashboard (PID {started_pid}).")
+            st.rerun()
+        except Exception as exc:
+            st.sidebar.error(f"Could not start {provider}: {type(exc).__name__}: {exc}")
+    legacy_session = running and not dashboard_stop_supported(provider)
+    if right.button(
+        f"STOP {provider.upper()}",
+        key=f"stop_{provider.lower().replace('.', '').replace(' ', '_')}",
+        width="stretch",
+        disabled=(not running or legacy_session),
+    ):
+        try:
+            stopped_pid = stop_provider(provider)
+            st.sidebar.info(f"Graceful stop requested for {provider} (PID {stopped_pid}).")
+            st.rerun()
+        except Exception as exc:
+            st.sidebar.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
+    if legacy_session:
+        st.sidebar.warning(
+            "This is an older feed process and does not support the dashboard Stop channel. "
+            "For this one-time migration, use Ctrl+C in its original PowerShell console. "
+            "Future dashboard-started sessions will be controllable here."
+        )
+    elif running and pid:
+        st.sidebar.success(f"Feed process PID {pid} is under dashboard lifecycle control.")
+    else:
+        st.sidebar.info(f"{provider} is stopped. Connect only when you choose to use this provider.")
+    st.sidebar.markdown("**Broker order placement: DISABLED**")
 
+
+render_provider_sidebar("Angel One")
 st.sidebar.divider()
-st.sidebar.markdown("### m.Stock Type A · READ ONLY")
-try:
-    _mstock_feed_status = (
-        json.loads(MSTOCK_STATUS_FILE.read_text(encoding="utf-8"))
-        if MSTOCK_STATUS_FILE.is_file() else {}
-    )
-except (OSError, json.JSONDecodeError):
-    _mstock_feed_status = {}
-_mstock_feed_heartbeat = feed_heartbeat_is_active(_mstock_feed_status)
-_mstock_feed_process = st.session_state.get("mstock_feed_process")
-_mstock_feed_owned_running = (
-    _mstock_feed_process is not None and _mstock_feed_process.poll() is None
-)
-_mstock_feed_running = _mstock_feed_heartbeat or _mstock_feed_owned_running
-
-if st.sidebar.button(
-    "CONNECT m.STOCK · READ ONLY",
-    type="secondary",
-    width="stretch",
-    disabled=_mstock_feed_running,
-):
-    try:
-        if not MSTOCK_RUNNER.is_file():
-            raise FileNotFoundError(f"m.Stock feed runner not found: {MSTOCK_RUNNER}")
-        flags = 0
-        if sys.platform == "win32":
-            flags = (
-                getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            )
-        _mstock_started = subprocess.Popen(
-            [sys.executable, str(MSTOCK_RUNNER)],
-            cwd=str(APP_DIR),
-            creationflags=flags,
-        )
-        st.session_state["mstock_feed_process"] = _mstock_started
-        st.sidebar.success(
-            f"m.Stock read-only console opened (PID {_mstock_started.pid}). "
-            "Enter SMS OTP in that console if TOTP is not configured."
-        )
-    except Exception as exc:
-        st.sidebar.error(f"Could not start m.Stock feed: {type(exc).__name__}: {exc}")
-
-if _mstock_feed_running:
-    if _mstock_feed_heartbeat:
-        _mstock_conn = str(_mstock_feed_status.get("connection", "UNKNOWN")).upper()
-        st.sidebar.success(f"m.Stock FEED ACTIVE · {_mstock_conn}")
-    else:
-        st.sidebar.info("m.Stock process started · waiting for authentication/feed status")
-    if _mstock_feed_owned_running:
-        if st.sidebar.button("DISCONNECT m.STOCK FEED", width="stretch"):
-            try:
-                if sys.platform == "win32":
-                    _mstock_feed_process.send_signal(signal.CTRL_BREAK_EVENT)
-                else:
-                    _mstock_feed_process.send_signal(signal.SIGINT)
-                st.sidebar.info("m.Stock stop request sent.")
-            except Exception as exc:
-                st.sidebar.error(f"Could not stop m.Stock feed: {type(exc).__name__}: {exc}")
-    else:
-        st.sidebar.caption("This m.Stock feed was started outside this dashboard.")
-else:
-    st.sidebar.warning("m.Stock feed is not active.")
+render_provider_sidebar("m.Stock")
+st.sidebar.divider()
 
 st.markdown(
     """
@@ -279,7 +211,7 @@ def render_live_feed_panel() -> None:
     with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
         live_status = read_equity_feed_status()
         if not live_status:
-            st.info("Live feed is not running. Start run_angelone_feed.py locally after configuring the ignored .env file.")
+            st.info("Live feed is stopped. Use CONNECT ANGEL ONE in the dashboard when you want this provider.")
         else:
             connection = str(live_status.get("connection", "UNKNOWN")).upper()
             provider_status = str(live_status.get("equity_status", live_status.get("status", "UNKNOWN"))).upper()
@@ -416,7 +348,7 @@ def render_mstock_feed_panel() -> None:
         except (OSError, json.JSONDecodeError):
             status = {}
         if not status:
-            st.info("m.Stock Type A feed has not been started. Configure local credentials, then use CONNECT m.STOCK in the sidebar.")
+            st.info("m.Stock Type A feed is stopped. Use CONNECT m.STOCK in the sidebar when you want this provider.")
         else:
             connection = str(status.get("connection", "UNKNOWN")).upper()
             a, b, c, d = st.columns(4)
