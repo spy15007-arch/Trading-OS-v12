@@ -17,6 +17,14 @@ from market_structure.chart import build_market_structure_figure
 from market_structure.consumer import read_market_map_status
 from market_structure.live_chart import read_live_index_candles
 
+from dashboard.feed_control import (
+    connect_provider,
+    provider_is_running,
+    provider_pid,
+    read_provider_status,
+    stop_provider,
+)
+
 ROOT = Path(__file__).resolve().parent
 ANGELONE_STATUS_FILE = Path.home() / ".trading_intelligence" / "angelone_shared" / "feed_status.json"
 MSTOCK_STATUS_FILE = Path.home() / ".trading_intelligence" / "mstock_shared" / "feed_status.json"
@@ -230,93 +238,72 @@ def main() -> None:
                 )
 
     st.divider()
-    st.subheader("BROKER CONNECTION — READ-ONLY MARKET DATA")
+    st.subheader("MARKET DATA PROVIDER CONTROL — READ ONLY")
     st.caption(
-        "Select one provider and launch its local connection console. Credentials stay in your "
-        "local ignored .env file; enter any requested OTP only in the broker console."
+        "Choose either provider, both, or neither. Each feed has independent Connect and Stop controls. "
+        "Connections start only when you press Connect; no provider is mandatory."
     )
 
-    angel_status = load_feed_status(ANGELONE_STATUS_FILE)
-    mstock_status = load_feed_status(MSTOCK_STATUS_FILE)
-    angel_active = feed_is_active(angel_status)
-    mstock_active = feed_is_active(mstock_status)
-    angel_process = st.session_state.get("angelone_feed_process")
-    mstock_process = st.session_state.get("mstock_feed_process")
-    angel_owned = angel_process is not None and angel_process.poll() is None
-    mstock_owned = mstock_process is not None and mstock_process.poll() is None
-    angel_running = angel_active or angel_owned
-    mstock_running = mstock_active or mstock_owned
-
-    provider_col, status_col = st.columns([1.15, 2])
-    with provider_col:
-        provider = st.selectbox("Broker provider", ["Angel One", "m.Stock"], key="broker_provider_choice")
-        st.caption("Only one provider may be launched from this control centre at a time.")
-    with status_col:
-        left, right = st.columns(2)
-        left.metric(
-            "Angel One · socket / ticks",
-            f"{str(angel_status.get('connection', 'NOT STARTED')).upper()} / "
-            f"{str(angel_status.get('status', 'UNKNOWN')).upper()}",
-        )
-        right.metric(
-            "m.Stock · socket / ticks",
-            f"{str(mstock_status.get('connection', 'NOT STARTED')).upper()} / "
-            f"{str(mstock_status.get('status', 'UNKNOWN')).upper()}",
-        )
-
-    other_running = mstock_running if provider == "Angel One" else angel_running
-    selected_running = angel_running if provider == "Angel One" else mstock_running
-    selected_status = angel_status if provider == "Angel One" else mstock_status
-    selected_process = angel_process if provider == "Angel One" else mstock_process
-
-    if angel_running and mstock_running:
-        st.error("Both provider feeds currently appear active. Do not launch another connection. Stop one feed from its owning console first.")
-    elif other_running:
-        st.warning(f"The other provider is already active. Stop it before connecting {provider}.")
-
-    if selected_running:
-        connection_label = str(selected_status.get("connection", "STARTING")).upper()
-        health_label = str(selected_status.get("status", "UNKNOWN")).upper()
-        if feed_is_active(selected_status):
-            st.success(
-                f"{provider} exchange feed: RECEIVING · "
-                f"ticks: {int(selected_status.get('tick_count', 0) or 0)} · "
-                f"last tick: {selected_status.get('last_tick_ist', 'not received')}"
-            )
-        else:
-            st.warning(
-                f"{provider} socket: {connection_label} · exchange-tick health: {health_label}. "
-                "Do not treat this connection as live market data until fresh ticks resume. "
-                f"Last tick: {selected_status.get('last_tick_ist', 'not received')}."
-            )
-        if selected_process is not None and selected_process.poll() is None:
-            if st.button(f"DISCONNECT {provider.upper()} · READ ONLY", key="disconnect_selected_broker"):
-                try:
-                    if sys.platform == "win32":
-                        selected_process.send_signal(signal.CTRL_BREAK_EVENT)
-                    else:
-                        selected_process.send_signal(signal.SIGINT)
-                    st.info("Stop request sent. The feed will save its final status and exit.")
-                except Exception as exc:
-                    st.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
-        else:
-            st.caption("This feed is owned by another console/process. Stop it from that original console.")
-    else:
-        if st.button(f"CONNECT {provider.upper()} · READ ONLY", type="primary", disabled=other_running, key="connect_selected_broker"):
-            try:
-                started = launch_feed(provider)
-                if provider == "Angel One":
-                    st.session_state["angelone_feed_process"] = started
+    provider_columns = st.columns(2)
+    for column, provider in zip(provider_columns, ("Angel One", "m.Stock")):
+        status = read_provider_status(provider)
+        running = provider_is_running(provider, status)
+        pid = provider_pid(provider, status)
+        connection = str(status.get("connection", "NOT STARTED")).upper()
+        health = str(status.get("status", "UNKNOWN")).upper()
+        with column:
+            with st.container(border=True):
+                st.markdown(f"### {provider.upper()}")
+                st.metric("Socket / tick health", f"{connection} / {health}")
+                st.caption(
+                    f"Process: {'RUNNING' if running else 'STOPPED'} · "
+                    f"PID: {pid if pid else 'not published'}"
+                )
+                st.caption(
+                    f"Last exchange tick: {status.get('last_tick_ist', 'not received')} · "
+                    f"Ticks: {int(status.get('tick_count', 0) or 0)}"
+                )
+                connect_col, stop_col = st.columns(2)
+                if connect_col.button(
+                    f"CONNECT {provider.upper()} · READ ONLY",
+                    key=f"hub_connect_{provider.lower().replace('.', '').replace(' ', '_')}",
+                    type="primary",
+                    width="stretch",
+                    disabled=running,
+                ):
+                    try:
+                        started_pid = connect_provider(provider)
+                        st.success(f"{provider} started from this dashboard (PID {started_pid}).")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not start {provider}: {type(exc).__name__}: {exc}")
+                legacy_heartbeat = running and pid is None
+                if stop_col.button(
+                    f"STOP {provider.upper()}",
+                    key=f"hub_stop_{provider.lower().replace('.', '').replace(' ', '_')}",
+                    width="stretch",
+                    disabled=(not running or legacy_heartbeat),
+                ):
+                    try:
+                        stopped_pid = stop_provider(provider)
+                        st.info(f"Graceful stop requested for {provider} (PID {stopped_pid}).")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
+                if legacy_heartbeat:
+                    st.warning(
+                        "Legacy feed has no published PID. Stop it once from its original console; "
+                        "new dashboard-started sessions will be fully controllable here."
+                    )
+                elif running:
+                    st.success("Process is active. Socket connection does not guarantee fresh exchange ticks.")
                 else:
-                    st.session_state["mstock_feed_process"] = started
-                st.success(f"{provider} connection console launched (PID {started.pid}). Complete any broker authentication prompt in that console.")
-            except Exception as exc:
-                st.error(f"Could not launch {provider}: {type(exc).__name__}: {exc}")
+                    st.info("STOPPED · Connect whenever you choose to use this provider.")
 
     st.markdown("**Broker order placement: DISABLED**")
     st.caption(
-        "Connection/authentication does not mean live ticks are flowing. Verify connection and last-tick timestamps. "
-        "m.Stock credentials must already be configured locally in Trading-OS-v12/.env; never paste API keys, passwords or OTPs into chat."
+        "m.Stock authentication prompts appear in its locally opened console. Keep API keys, passwords "
+        "and OTPs in local configuration only. Providers run independently and may both be connected."
     )
 
     st.divider()
