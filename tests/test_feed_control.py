@@ -20,13 +20,13 @@ class FeedControlTests(unittest.TestCase):
         self.assertFalse(feed_control.heartbeat_is_current({"connection": "CONNECTED", "updated_at_ist": now.replace(tzinfo=None).isoformat()}))
 
     def test_pid_is_read_from_provider_status(self):
-        with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": None}):
+        with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": None, "launch_record": None}):
             self.assertEqual(feed_control.provider_pid("Angel One", {"supervisor_pid": 1234}), 1234)
         self.assertEqual(feed_control.provider_pid("m.Stock", {"launcher_pid": 1234, "runner_pid": 5678}), 5678)
         self.assertIsNone(feed_control.provider_pid("m.Stock", {}))
 
     def test_running_state_uses_process_pid_even_if_ticks_are_stale(self):
-        with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": None}), \
+        with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": None, "launch_record": None}), \
              patch.object(feed_control, "pid_is_running", return_value=True):
             self.assertTrue(feed_control.provider_is_running("Angel One", {"supervisor_pid": 1234, "status": "STALE"}))
 
@@ -35,7 +35,7 @@ class FeedControlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             service_path = Path(directory) / "supervisor_status.json"
             service_path.write_text(json.dumps({"state": "RUNNING", "supervisor_pid": 1234}), encoding="utf-8")
-            with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": service_path}):
+            with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": service_path, "launch_record": None}):
                 self.assertFalse(feed_control.dashboard_stop_supported("Angel One"))
                 with patch.object(feed_control, "read_provider_status", return_value={"supervisor_pid": 1234}), \
                      patch.object(feed_control, "provider_pid", return_value=1234), \
@@ -54,8 +54,29 @@ class FeedControlTests(unittest.TestCase):
             with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": service_path}):
                 self.assertTrue(feed_control.dashboard_stop_supported("Angel One"))
 
+    def test_mstock_dashboard_stop_requires_owned_process_group(self):
+        with tempfile.TemporaryDirectory() as directory:
+            launch_path = Path(directory) / "dashboard_launch.json"
+            launch_path.write_text(json.dumps({
+                "pid": 5678,
+                "control_channel": "process_group_ctrl_break_v1",
+            }), encoding="utf-8")
+            with patch.dict(feed_control.FEEDS["m.Stock"], {"launch_record": launch_path}), \
+                 patch.object(feed_control, "pid_is_running", return_value=True), \
+                 patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}):
+                self.assertTrue(feed_control.dashboard_stop_supported("m.Stock"))
+
+    def test_mstock_legacy_pid_is_not_dashboard_stoppable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            launch_path = Path(directory) / "dashboard_launch.json"
+            with patch.dict(feed_control.FEEDS["m.Stock"], {"launch_record": launch_path}), \
+                 patch.object(feed_control, "pid_is_running", return_value=True), \
+                 patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}):
+                self.assertFalse(feed_control.dashboard_stop_supported("m.Stock"))
+
     def test_stop_mstock_sends_graceful_break_to_its_process_group(self):
         with patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}), \
+             patch.object(feed_control, "dashboard_stop_supported", return_value=True), \
              patch.object(feed_control, "pid_is_running", return_value=True), \
              patch.object(feed_control.os, "kill") as kill:
             self.assertEqual(feed_control.stop_provider("m.Stock"), 5678)
