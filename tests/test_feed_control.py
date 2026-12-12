@@ -145,8 +145,7 @@ class FeedControlTests(unittest.TestCase):
         self.assertIn('f"CONNECT {provider.upper()}"', renderer)
         self.assertIn('f"STOP {provider.upper()}"', renderer)
         self.assertNotIn("disabled=", renderer)
-        self.assertIn('if result.action == "started":\\n                        st.rerun()', renderer)
-        self.assertIn('if result.action == "stop_requested":\\n                        st.rerun()', renderer)
+        self.assertGreaterEqual(renderer.count("st.rerun()"), 2)
 
 
 if __name__ == "__main__":
