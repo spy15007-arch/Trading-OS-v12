@@ -16,6 +16,7 @@ from market_structure.live_chart import read_live_index_candles
 
 from dashboard.feed_control import (
     connect_provider,
+    dashboard_stop_supported,
     provider_is_running,
     provider_pid,
     read_provider_status,
@@ -255,12 +256,12 @@ def main() -> None:
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not start {provider}: {type(exc).__name__}: {exc}")
-                legacy_heartbeat = running and pid is None
+                legacy_session = running and not dashboard_stop_supported(provider)
                 if stop_col.button(
                     f"STOP {provider.upper()}",
                     key=f"hub_stop_{provider.lower().replace('.', '').replace(' ', '_')}",
                     width="stretch",
-                    disabled=(not running or legacy_heartbeat),
+                    disabled=(not running or legacy_session),
                 ):
                     try:
                         stopped_pid = stop_provider(provider)
@@ -268,10 +269,11 @@ def main() -> None:
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
-                if legacy_heartbeat:
+                if legacy_session:
                     st.warning(
-                        "Legacy feed has no published PID. Stop it once from its original console; "
-                        "new dashboard-started sessions will be fully controllable here."
+                        "This is an older feed process and does not support dashboard Stop yet. "
+                        "Use Ctrl+C in its original PowerShell console for this one-time migration. "
+                        "New dashboard-started sessions will be controllable here."
                     )
                 elif running:
                     st.success("Process is active. Socket connection does not guarantee fresh exchange ticks.")
