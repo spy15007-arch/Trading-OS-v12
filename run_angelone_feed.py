@@ -305,7 +305,28 @@ def main() -> int:
                     while True:
                         if dashboard_stop_requested():
                             log("Dashboard requested a graceful Angel One feed stop.")
-                            stop_worker(worker, "dashboard stop requested")
+                            publish_service_state(
+                                "STOPPING", restart_count, worker.pid,
+                                "Graceful worker shutdown requested from Trading OS dashboard.",
+                            )
+                            try:
+                                if worker.poll() is None:
+                                    if os.name == "nt":
+                                        worker.send_signal(signal.CTRL_BREAK_EVENT)
+                                    else:
+                                        worker.send_signal(signal.SIGINT)
+                            except OSError as exc:
+                                log(f"Could not signal feed worker for graceful shutdown: {exc}")
+
+                            # Never force-terminate or kill the worker for a dashboard Stop.
+                            # Keep reporting STOPPING until the owned worker exits naturally.
+                            while worker.poll() is None:
+                                publish_service_state(
+                                    "STOPPING", restart_count, worker.pid,
+                                    "Waiting for graceful WebSocket/client shutdown; no force-kill will be used.",
+                                )
+                                time.sleep(POLL_SECONDS)
+
                             publish_feed_state("STOPPED", None, restart_count, None)
                             publish_service_state("STOPPED", restart_count, None, "Stopped from Trading OS dashboard.")
                             return 0
