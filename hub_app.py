@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import json
-import signal
-import subprocess
-import sys
 from datetime import datetime
 from pathlib import Path
 from urllib.error import URLError
@@ -13,11 +10,20 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from market_structure.chart import build_market_structure_figure
+from market_structure.consumer import read_market_map_status
+from market_structure.live_chart import read_live_index_candles
+
+from dashboard.feed_control import (
+    connect_provider,
+    dashboard_stop_supported,
+    provider_is_running,
+    provider_pid,
+    read_provider_status,
+    stop_provider,
+)
+
 ROOT = Path(__file__).resolve().parent
-ANGELONE_STATUS_FILE = Path.home() / ".trading_intelligence" / "angelone_shared" / "feed_status.json"
-MSTOCK_STATUS_FILE = Path.home() / ".trading_intelligence" / "mstock_shared" / "feed_status.json"
-ANGELONE_RUNNER = ROOT / "run_angelone_feed.py"
-MSTOCK_RUNNER = ROOT / "run_mstock_feed.py"
 IST = ZoneInfo("Asia/Kolkata")
 WORKSPACES = [
     {
@@ -58,9 +64,15 @@ def load_feed_status(path: Path) -> dict:
 
 
 def feed_is_active(status: dict, max_age_seconds: int = 25) -> bool:
-    """Only call a provider active while its status heartbeat is fresh."""
+    """Compatibility health predicate retained for existing tests and diagnostics."""
+    if (
+        not isinstance(status, dict)
+        or str(status.get("connection", "")).upper() != "CONNECTED"
+        or str(status.get("status", "")).upper() != "RECEIVING"
+    ):
+        return False
     stamp_text = status.get("updated_at_ist")
-    if not stamp_text or str(status.get("connection", "")).upper() in {"STOPPED", "FAILED"}:
+    if not stamp_text:
         return False
     try:
         stamp = datetime.fromisoformat(str(stamp_text))
@@ -70,23 +82,6 @@ def feed_is_active(status: dict, max_age_seconds: int = 25) -> bool:
         return -5 <= age <= max_age_seconds
     except (TypeError, ValueError, OverflowError):
         return False
-
-
-def launch_feed(provider: str) -> subprocess.Popen:
-    runner = ANGELONE_RUNNER if provider == "Angel One" else MSTOCK_RUNNER
-    if not runner.is_file():
-        raise FileNotFoundError(f"{provider} feed runner not found: {runner}")
-    flags = 0
-    if sys.platform == "win32":
-        flags = (
-            getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        )
-    return subprocess.Popen(
-        [sys.executable, str(runner)],
-        cwd=str(ROOT),
-        creationflags=flags,
-    )
 
 
 def inject_theme() -> None:
@@ -222,77 +217,248 @@ def main() -> None:
                 )
 
     st.divider()
-    st.subheader("BROKER CONNECTION — READ-ONLY MARKET DATA")
+    st.subheader("MARKET DATA PROVIDER CONTROL — READ ONLY")
     st.caption(
-        "Select one provider and launch its local connection console. Credentials stay in your "
-        "local ignored .env file; enter any requested OTP only in the broker console."
+        "Choose either provider, both, or neither. Each feed has independent Connect and Stop controls. "
+        "Connections start only when you press Connect; no provider is mandatory."
     )
 
-    angel_status = load_feed_status(ANGELONE_STATUS_FILE)
-    mstock_status = load_feed_status(MSTOCK_STATUS_FILE)
-    angel_active = feed_is_active(angel_status)
-    mstock_active = feed_is_active(mstock_status)
-    angel_process = st.session_state.get("angelone_feed_process")
-    mstock_process = st.session_state.get("mstock_feed_process")
-    angel_owned = angel_process is not None and angel_process.poll() is None
-    mstock_owned = mstock_process is not None and mstock_process.poll() is None
-    angel_running = angel_active or angel_owned
-    mstock_running = mstock_active or mstock_owned
-
-    provider_col, status_col = st.columns([1.15, 2])
-    with provider_col:
-        provider = st.selectbox("Broker provider", ["Angel One", "m.Stock"], key="broker_provider_choice")
-        st.caption("Only one provider may be launched from this control centre at a time.")
-    with status_col:
-        left, right = st.columns(2)
-        left.metric("Angel One", str(angel_status.get("connection", "NOT STARTED")).upper())
-        right.metric("m.Stock", str(mstock_status.get("connection", "NOT STARTED")).upper())
-
-    other_running = mstock_running if provider == "Angel One" else angel_running
-    selected_running = angel_running if provider == "Angel One" else mstock_running
-    selected_status = angel_status if provider == "Angel One" else mstock_status
-    selected_process = angel_process if provider == "Angel One" else mstock_process
-
-    if angel_running and mstock_running:
-        st.error("Both provider feeds currently appear active. Do not launch another connection. Stop one feed from its owning console first.")
-    elif other_running:
-        st.warning(f"The other provider is already active. Stop it before connecting {provider}.")
-
-    if selected_running:
-        st.success(
-            f"{provider} connection: {str(selected_status.get('connection', 'STARTING')).upper()} · "
-            f"ticks: {int(selected_status.get('tick_count', 0) or 0)} · "
-            f"last tick: {selected_status.get('last_tick_ist', 'not received')}"
-        )
-        if selected_process is not None and selected_process.poll() is None:
-            if st.button(f"DISCONNECT {provider.upper()} · READ ONLY", key="disconnect_selected_broker"):
-                try:
-                    if sys.platform == "win32":
-                        selected_process.send_signal(signal.CTRL_BREAK_EVENT)
-                    else:
-                        selected_process.send_signal(signal.SIGINT)
-                    st.info("Stop request sent. The feed will save its final status and exit.")
-                except Exception as exc:
-                    st.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
-        else:
-            st.caption("This feed is owned by another console/process. Stop it from that original console.")
-    else:
-        if st.button(f"CONNECT {provider.upper()} · READ ONLY", type="primary", disabled=other_running, key="connect_selected_broker"):
-            try:
-                started = launch_feed(provider)
-                if provider == "Angel One":
-                    st.session_state["angelone_feed_process"] = started
+    provider_columns = st.columns(2)
+    for column, provider in zip(provider_columns, ("Angel One", "m.Stock")):
+        status = read_provider_status(provider)
+        running = provider_is_running(provider, status)
+        pid = provider_pid(provider, status)
+        connection = str(status.get("connection", "NOT STARTED")).upper()
+        health = str(status.get("status", "UNKNOWN")).upper()
+        with column:
+            with st.container(border=True):
+                st.markdown(f"### {provider.upper()}")
+                st.metric("Socket / tick health", f"{connection} / {health}")
+                st.caption(
+                    f"Process: {'RUNNING' if running else 'STOPPED'} · "
+                    f"PID: {pid if pid else 'not published'}"
+                )
+                st.caption(
+                    f"Last exchange tick: {status.get('last_tick_ist', 'not received')} · "
+                    f"Ticks: {int(status.get('tick_count', 0) or 0)}"
+                )
+                connect_col, stop_col = st.columns(2)
+                if connect_col.button(
+                    f"CONNECT {provider.upper()} · READ ONLY",
+                    key=f"hub_connect_{provider.lower().replace('.', '').replace(' ', '_')}",
+                    type="primary",
+                    width="stretch",
+                    disabled=running,
+                ):
+                    try:
+                        started_pid = connect_provider(provider)
+                        st.success(f"{provider} started from this dashboard (PID {started_pid}).")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not start {provider}: {type(exc).__name__}: {exc}")
+                legacy_session = running and not dashboard_stop_supported(provider)
+                if stop_col.button(
+                    f"STOP {provider.upper()}",
+                    key=f"hub_stop_{provider.lower().replace('.', '').replace(' ', '_')}",
+                    width="stretch",
+                    disabled=(not running or legacy_session),
+                ):
+                    try:
+                        stopped_pid = stop_provider(provider)
+                        st.info(f"Graceful stop requested for {provider} (PID {stopped_pid}).")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
+                if legacy_session:
+                    st.warning(
+                        "This is an older feed process and does not support dashboard Stop yet. "
+                        "Use Ctrl+C in its original PowerShell console for this one-time migration. "
+                        "New dashboard-started sessions will be controllable here."
+                    )
+                elif running:
+                    st.success("Process is active. Socket connection does not guarantee fresh exchange ticks.")
                 else:
-                    st.session_state["mstock_feed_process"] = started
-                st.success(f"{provider} connection console launched (PID {started.pid}). Complete any broker authentication prompt in that console.")
-            except Exception as exc:
-                st.error(f"Could not launch {provider}: {type(exc).__name__}: {exc}")
+                    st.info("STOPPED · Connect whenever you choose to use this provider.")
 
     st.markdown("**Broker order placement: DISABLED**")
     st.caption(
-        "Connection/authentication does not mean live ticks are flowing. Verify connection and last-tick timestamps. "
-        "m.Stock credentials must already be configured locally in Trading-OS-v12/.env; never paste API keys, passwords or OTPs into chat."
+        "m.Stock authentication prompts appear in its locally opened console. Keep API keys, passwords "
+        "and OTPs in local configuration only. Providers run independently and may both be connected."
     )
+
+    st.divider()
+    st.subheader("LOCKED DAILY MARKET STRUCTURE")
+    st.caption(
+        "Read-only pre-open snapshots for NIFTY, BANKNIFTY and SENSEX. "
+        "Missing or invalid maps are never replaced with stale or cross-index data."
+    )
+    map_status = read_market_map_status()
+    map_cols = st.columns(3)
+    for map_col, symbol in zip(map_cols, ("NIFTY", "BANKNIFTY", "SENSEX")):
+        item = map_status[symbol]
+        with map_col:
+            with st.container(border=True):
+                st.markdown(f"**{symbol}**")
+                state = item["status"]
+                if state == "LOCKED":
+                    st.success(f"LOCKED · {item.get('session_date')}")
+                    st.caption(f"Generated: {item.get('generated_at_ist', 'unknown')}")
+                    cpr = item.get("cpr", {})
+                    if cpr:
+                        st.write(
+                            f"CPR Pivot: {cpr.get('pivot', '—')} · "
+                            f"TC: {cpr.get('tc', '—')} · BC: {cpr.get('bc', '—')}"
+                        )
+                    prev = item.get("previous_session", {})
+                    if prev:
+                        st.write(
+                            f"PDH: {prev.get('pdh', '—')} · "
+                            f"PDL: {prev.get('pdl', '—')}"
+                        )
+                    st.caption(
+                        f"Timeframes: {', '.join(item.get('timeframes_used', [])) or 'not listed'} "
+                        f"· Zones: {len(item.get('zones', []))}"
+                    )
+                    if item.get("warnings"):
+                        st.warning(" · ".join(str(x) for x in item["warnings"]))
+                elif state == "MISSING":
+                    st.warning("MAP NOT GENERATED")
+                    st.caption(item.get("message", "No locked map for this session."))
+                else:
+                    st.error("MAP INVALID")
+                    st.caption(item.get("message", "Snapshot validation failed."))
+
+
+    st.divider()
+    st.subheader("INDEX MARKET STRUCTURE · 5-MINUTE PRICE CHART")
+    st.caption(
+        "Completed Angel One index spot candles with the immutable pre-open market map. "
+        "The chart is diagnostic context, not an entry signal. Stale data is labelled."
+    )
+    chart_symbol = st.selectbox(
+        "Chart underlying", ["NIFTY", "BANKNIFTY", "SENSEX"],
+        key="market_structure_chart_underlying",
+    )
+    chart_col, option_col = st.columns([2, 1])
+    with option_col:
+        show_fib_extensions = st.checkbox(
+            "Show Fibonacci extensions", value=False, key="chart_fib_extensions"
+        )
+        show_wave_overlay = st.checkbox(
+            "Show Elliott Wave labels", value=False, key="chart_elliott_overlay"
+        )
+    @st.fragment(run_every=5)
+    def render_live_index_chart() -> None:
+        # Refresh the immutable map lookup inside the fragment so a map
+        # generated after the dashboard first opened becomes visible without
+        # requiring a full-page rerun.
+        live_map_status = read_market_map_status()
+        chart_map = live_map_status[chart_symbol]
+        if chart_map.get("status") != "LOCKED":
+            st.warning(
+                f"{chart_symbol}: no valid locked pre-open map for today's session. "
+                "The combined market-structure chart is withheld."
+            )
+            return
+
+        chart_day = datetime.now(IST).date()
+        chart_path = ROOT / "reports" / "angelone_live" / f"index_{chart_day.isoformat()}_5m.csv"
+        try:
+            feed_status = load_feed_status(ANGELONE_STATUS_FILE)
+            index_spot_tokens = feed_status.get("index_spot_tokens", {})
+            expected_token = (
+                index_spot_tokens.get(chart_symbol)
+                if isinstance(index_spot_tokens, dict) else None
+            )
+            if expected_token is None:
+                raise ValueError(
+                    "Angel One feed status has no verified spot-token mapping for this index."
+                )
+            candles, candle_health = read_live_index_candles(
+                chart_path, chart_symbol, chart_day, datetime.now(IST),
+                expected_token=str(expected_token),
+            )
+            if candle_health["status"] == "STALE":
+                st.warning(
+                    "Angel One index candles are stale. The last completed candle is shown for reference only; "
+                    f"last exchange tick: {candle_health['last_tick_ist']}."
+                )
+            elif candle_health["status"] == "FRESH":
+                st.success(
+                    f"Angel One feed · FRESH · last exchange tick {candle_health['last_tick_ist']} "
+                    f"· {len(candles)} completed candles · auto-refresh 5s"
+                )
+            figure = build_market_structure_figure(
+                candles,
+                chart_map["market_map"],
+                title=f"{chart_symbol} · 5-minute · locked daily structure",
+                show_fibonacci_extensions=show_fib_extensions,
+                show_elliott_wave=show_wave_overlay,
+            )
+            st.plotly_chart(figure, use_container_width=True)
+            st.caption(
+                "CPR, PDH/PDL, PWH/PWL, support/resistance zones, trendlines, channels, "
+                "consolidation candidates, Fibonacci levels and EMA context are calculated "
+                "from completed historical bars. Elliott labels are optional research annotations. "
+                "This diagnostic chart uses the Angel One spot-candle file; it does not draw into the broker's native chart."
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            st.info(
+                f"Chart unavailable: {type(exc).__name__}: {exc}. "
+                "Check that the read-only Angel One feed has produced completed index candles."
+            )
+
+    render_live_index_chart()
+
+    show_elliott = st.checkbox(
+        "Show optional Elliott Wave research candidates",
+        value=False,
+        key="show_elliott_wave_candidates",
+        help="Displays only rule-validated candidate counts from confirmed daily, 4H and 1H pivots. It is not a trading signal.",
+    )
+    if show_elliott:
+        st.markdown("#### ELLIOTT WAVE · OPTIONAL RESEARCH CONTEXT")
+        st.caption(
+            "Confirmed swing pivots only. Invalid or incomplete patterns remain UNCLEAR. "
+            "Alternates are shown separately; no count is a forecast or standalone trade trigger."
+        )
+        wave_cols = st.columns(3)
+        for wave_col, symbol in zip(wave_cols, ("NIFTY", "BANKNIFTY", "SENSEX")):
+            item = map_status[symbol]
+            with wave_col:
+                st.markdown(f"**{symbol}**")
+                if item.get("status") != "LOCKED":
+                    st.caption("Unavailable: no valid locked map for this session.")
+                    continue
+                wave_map = item.get("elliott_wave", {})
+                timeframe_results = wave_map.get("timeframes", {})
+                if not timeframe_results:
+                    st.caption("UNCLEAR · no Elliott analysis in this snapshot.")
+                    continue
+                for timeframe in ("1d", "4h", "1h"):
+                    result = timeframe_results.get(timeframe, {"status": "UNCLEAR", "candidates": []})
+                    st.write(f"**{timeframe.upper()} · {result.get('status', 'UNCLEAR')}**")
+                    candidates = result.get("candidates", [])
+                    if not candidates:
+                        st.caption(result.get("note", "No rule-valid candidate sequence."))
+                        continue
+                    for alternate_index, candidate in enumerate(candidates, start=1):
+                        labels = candidate.get("labels", [])
+                        wave_path = " → ".join(
+                            f"{point.get('wave_label', '?')} ({float(point.get('price', 0)):,.2f})"
+                            for point in labels
+                        )
+                        heading = (
+                            f"Alternate {alternate_index}"
+                            if len(candidates) > 1
+                            else "Candidate"
+                        )
+                        st.caption(
+                            f"{heading} · {candidate.get('direction', 'UNCLEAR')} · "
+                            f"confirmed through {candidate.get('confirmed_through', 'unknown')}"
+                        )
+                        st.write(wave_path or "Labels unavailable")
+                st.caption(wave_map.get("disclaimer", "Research context only; not a trading signal."))
 
     st.divider()
     st.caption(

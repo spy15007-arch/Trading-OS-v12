@@ -31,6 +31,6 @@ jobs:
           python -m pip install -r requirements.txt pytest
       - name: Compile application modules
         run: |
-          python -m compileall -q app.py hub_app.py run_scan.py run_after_hours_radar.py scanner tests
+          python -m compileall -q app.py hub_app.py run_scan.py run_after_hours_radar.py scanner market_structure tests
       - name: Run automated tests
         run: python -m pytest -q

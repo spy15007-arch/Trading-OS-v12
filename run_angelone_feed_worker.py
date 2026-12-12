@@ -15,7 +15,7 @@ from threading import Event, Lock, Thread
 from zoneinfo import ZoneInfo
 
 from scanner.live.angelone import load_shared_subscription_map, run_shared_market_stream
-from scanner.live.candles import CandleBuilder
+from scanner.live.candles import CandleBuilder, supported_index_spot_tokens
 from scanner.live.scheduler import run_intraday_scan
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -46,6 +46,7 @@ def main() -> int:
     session_date = datetime.now(IST).date()
     candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
     status_file = OUTPUT_DIR / "feed_status.json"
+    index_candle_file = OUTPUT_DIR / f"index_{session_date.isoformat()}_5m.csv"
 
     exchange_token_map, stock_token_map, missing, index_tokens = load_shared_subscription_map()
     futures_tokens = {
@@ -68,6 +69,8 @@ def main() -> int:
     total_subscriptions = sum(len(values) for values in exchange_token_map.values())
     universe_size = len(stock_token_map) + len(missing)
     builder = CandleBuilder(stock_token_to_symbol)
+    index_spot_token_to_symbol = supported_index_spot_tokens(exchange_token_map)
+    index_candle_builder = CandleBuilder(index_spot_token_to_symbol)
     latest_ticks: dict[str, dict] = {}
     futures_history: dict[str, list[dict]] = {label: [] for label in futures_tokens}
     # Restore only this session's history for the exact currently selected futures tokens.
@@ -121,6 +124,8 @@ def main() -> int:
         tick["received_at"] = datetime.now(IST).isoformat()
         if token in stock_token_to_symbol:
             builder.process_tick(tick)
+        if token in index_spot_token_to_symbol:
+            index_candle_builder.process_tick(tick)
         stamp_ms = tick.get("exchange_timestamp")
         try:
             stamp = datetime.fromtimestamp(int(stamp_ms) / 1000.0, tz=IST)
@@ -251,9 +256,11 @@ def main() -> int:
             now = datetime.now(IST)
             if now.date() != session_date:
                 # Preserve the previous session file before switching to the new date.
-                builder.save_csv(candle_file)
+                builder.save_csv(candle_file, completed_before=now)
+                index_candle_builder.save_csv(index_candle_file)
                 session_date = now.date()
                 candle_file = OUTPUT_DIR / f"{session_date.isoformat()}_5m.csv"
+                index_candle_file = OUTPUT_DIR / f"index_{session_date.isoformat()}_5m.csv"
                 completed_scans.clear()
                 print(
                     f"New IST date {session_date.isoformat()}; daily scan slots reset.",
@@ -262,7 +269,8 @@ def main() -> int:
 
             monotonic_now = time.monotonic()
             if monotonic_now - last_candle_save >= SAVE_CANDLES_SECONDS:
-                builder.save_csv(candle_file)
+                builder.save_csv(candle_file, completed_before=now)
+                index_candle_builder.save_csv(index_candle_file, completed_before=now)
                 last_candle_save = monotonic_now
             persist_shared_ticks(now)
             health = builder.status(as_of=now)
@@ -319,12 +327,15 @@ def main() -> int:
                 "universe_size": universe_size,
                 "mapped_instruments": len(stock_token_map),
                 "index_tokens": index_tokens,
+                "index_spot_tokens": {symbol: token for token, symbol in index_spot_token_to_symbol.items()},
                 "futures_tokens": futures_tokens,
                 "futures_history_file": str(SHARED_FUTURES_HISTORY_FILE),
                 "feed_scope": "NIFTY_TOTAL_MARKET_PLUS_NIFTY_BANKNIFTY_SENSEX_INDIA_VIX_AND_INDEX_FUTURES",
                 "shared_feed": True,
                 "shared_feed_dir": str(SHARED_DIR),
                 "candle_file": str(candle_file),
+                "index_candle_file": str(index_candle_file),
+                "index_candle_interval_minutes": 5,
                 "intraday_scans": sorted(completed_scans),
             }
             write_json_atomic(status_file, status)
@@ -359,7 +370,8 @@ def main() -> int:
         stop_event.set()
     finally:
         stop_event.set()
-        builder.save_csv(candle_file)
+        builder.save_csv(candle_file, completed_before=datetime.now(IST))
+        index_candle_builder.save_csv(index_candle_file)
         final_status = builder.status(as_of=datetime.now(IST))
         final_status.update({
             "connection": "STOPPED",
@@ -374,6 +386,7 @@ def main() -> int:
             "subscribed_instruments": total_subscriptions,
             "mapped_instruments": len(stock_token_map),
             "index_tokens": index_tokens,
+            "index_spot_tokens": {symbol: token for token, symbol in index_spot_token_to_symbol.items()},
             "futures_tokens": futures_tokens,
             "futures_history_file": str(SHARED_FUTURES_HISTORY_FILE),
             "shared_feed": True,
@@ -383,6 +396,9 @@ def main() -> int:
             "universe_size": universe_size,
             "mapped_instruments": len(stock_token_map),
             "candle_file": str(candle_file),
+            "index_candle_file": str(index_candle_file),
+            "index_candle_interval_minutes": 5,
+            "index_candle_status": index_candle_builder.status(as_of=datetime.now(IST)),
             "intraday_scans": sorted(completed_scans),
         })
         write_json_atomic(status_file, final_status)

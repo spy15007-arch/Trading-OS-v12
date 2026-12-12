@@ -120,6 +120,15 @@ def classify_scan_status(valid_count: int, coverage: float, core_missing: list[s
     return "PARTIAL"
 
 
+def classify_history_quality(valid_bars: int, fresh_enough: bool) -> str:
+    """Keep insufficient IPO history distinct from stale or invalid market data."""
+    if not fresh_enough:
+        return "INVALID_OR_STALE"
+    if valid_bars < MIN_HISTORY_BARS:
+        return "INSUFFICIENT_HISTORY"
+    return "VALID"
+
+
 def _pid_is_running(pid: int) -> bool:
     """Return whether a local process exists; permission denial means it may be alive."""
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
@@ -175,6 +184,9 @@ def main() -> int:
         valid=0,
         cache_hits=0,
         api_requests=0,
+        insufficient_history_count=0,
+        invalid_or_stale_history_count=0,
+        core_nifty100_missing=[],
         unavailable=0,
         current_symbol="",
         error=None,
@@ -220,6 +232,8 @@ def main() -> int:
         diagnostics: list[dict] = []
         cache_hits = 0
         api_failures = 0
+        insufficient_history = 0
+        invalid_or_stale_history = 0
         mapped_items = list(stock_token_map.items())
 
         write_status(
@@ -261,23 +275,37 @@ def main() -> int:
                 last_date is not None
                 and 0 <= (target_date - last_date).days <= MAX_HISTORY_AGE_DAYS
             )
-            if len(frame) >= MIN_HISTORY_BARS and fresh_enough:
+            if source.startswith("CACHE_"):
+                cache_hits += 1
+
+            history_quality = classify_history_quality(len(frame), fresh_enough)
+            if history_quality == "VALID":
                 data_map[symbol] = frame
-                if source == "CACHE_CURRENT":
-                    cache_hits += 1
                 diagnostics.append({
                     "symbol": clean_symbol,
-                    "status": "VALID",
+                    "status": history_quality,
                     "source": source,
                     "valid_bars": len(frame),
                     "last_date": last_date.isoformat(),
                 })
-            else:
+            elif history_quality == "INSUFFICIENT_HISTORY":
+                insufficient_history += 1
                 diagnostics.append({
                     "symbol": clean_symbol,
-                    "status": "INVALID_OR_STALE",
+                    "status": history_quality,
                     "source": source,
                     "valid_bars": len(frame),
+                    "required_bars": MIN_HISTORY_BARS,
+                    "last_date": last_date.isoformat(),
+                })
+            else:
+                invalid_or_stale_history += 1
+                diagnostics.append({
+                    "symbol": clean_symbol,
+                    "status": history_quality,
+                    "source": source,
+                    "valid_bars": len(frame),
+                    "required_bars": MIN_HISTORY_BARS,
                     "last_date": last_date.isoformat() if last_date else "",
                 })
 
@@ -288,6 +316,8 @@ def main() -> int:
                 cache_hits=cache_hits,
                 api_requests=client.request_count,
                 api_failures=api_failures,
+                insufficient_history_count=insufficient_history,
+                invalid_or_stale_history_count=invalid_or_stale_history,
                 current_symbol=clean_symbol,
             )
 
@@ -386,6 +416,8 @@ def main() -> int:
             "core_nifty100_valid": core_valid,
             "core_nifty100_total": len(core_symbols),
             "core_nifty100_missing": core_missing,
+            "insufficient_history_count": insufficient_history,
+            "invalid_or_stale_history_count": invalid_or_stale_history,
             "minimum_coverage_required_pct": EOD_MIN_COVERAGE * 100,
             "historical_api_requests": client.request_count,
             "cache_hits": cache_hits,
@@ -420,6 +452,9 @@ def main() -> int:
             qualified_count=len(results) if scan_status in {"COMPLETE", "PARTIAL"} else 0,
             missing_data_count=len(symbols) - valid_count,
             core_nifty100_missing_count=len(core_missing),
+            core_nifty100_missing=core_missing,
+            insufficient_history_count=insufficient_history,
+            invalid_or_stale_history_count=invalid_or_stale_history,
             api_requests=client.request_count,
             cache_hits=cache_hits,
             api_failures=api_failures,
