@@ -138,7 +138,7 @@ def render_provider_sidebar(provider: str) -> None:
         )
     left, right = st.sidebar.columns(2)
     if left.button(
-        f"CONNECT {provider.upper()}",
+        f"CONNECT {provider.upper()} · READ ONLY",
         key=f"connect_{provider.lower().replace('.', '').replace(' ', '_')}",
         type="primary",
         width="stretch",
