@@ -235,10 +235,13 @@ def connect_provider(provider: str) -> FeedControlResult:
             raise FileNotFoundError(f"{provider} runner not found: {runner}")
         flags = 0
         if os.name == "nt":
-            flags = (
-                getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            )
+            if provider == "m.Stock":
+                # CREATE_NEW_PROCESS_GROUP is ignored alongside CREATE_NEW_CONSOLE.
+                # m.Stock Stop uses CTRL_BREAK_EVENT, so keep its dedicated process group.
+                flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            else:
+                # Angel One Stop uses a PID-scoped request file, not a console signal.
+                flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
         process = subprocess.Popen(
             [_python_executable(), str(runner)],
             cwd=str(ROOT),
