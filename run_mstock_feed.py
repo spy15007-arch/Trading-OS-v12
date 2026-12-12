@@ -254,6 +254,12 @@ def main() -> int:
                 "candle_file": str(LOCAL_DIR / f"{now_ist().date().isoformat()}_5m.csv"),
             }
 
+    # Publish runner ownership before authentication so the dashboard can
+    # display STARTING and gracefully stop even while a local OTP is entered.
+    initial_status = status_payload()
+    write_json_atomic(SHARED_STATUS, initial_status)
+    write_json_atomic(LOCAL_STATUS, initial_status)
+
     def persist_loop() -> None:
         nonlocal last_candle_save
         while not stop_event.wait(PERSIST_SECONDS):
