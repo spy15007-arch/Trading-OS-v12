@@ -39,6 +39,17 @@ def read_provider_status(provider: str) -> dict:
 
 def provider_pid(provider: str, status: dict | None = None) -> int | None:
     payload = status if status is not None else read_provider_status(provider)
+    service_path = FEEDS[provider].get("service_status")
+    if service_path:
+        try:
+            service = json.loads(service_path.read_text(encoding="utf-8"))
+            if str(service.get("state", "")).upper() == "STOPPED":
+                return None
+            value = int(service.get("supervisor_pid") or 0)
+            if value > 0:
+                return value
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
     for key in FEEDS[provider]["pid_keys"]:
         try:
             value = int(payload.get(key) or 0)
@@ -46,15 +57,6 @@ def provider_pid(provider: str, status: dict | None = None) -> int | None:
                 return value
         except (TypeError, ValueError):
             continue
-    service_path = FEEDS[provider].get("service_status")
-    if service_path:
-        try:
-            service = json.loads(service_path.read_text(encoding="utf-8"))
-            value = int(service.get("supervisor_pid") or 0)
-            if value > 0 and str(service.get("state", "")).upper() != "STOPPED":
-                return value
-        except (OSError, json.JSONDecodeError, TypeError, ValueError):
-            pass
     return None
 
 
