@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from dashboard import feed_control
+
+
+class FeedControlTests(unittest.TestCase):
+    def test_heartbeat_requires_timezone_aware_timestamp(self):
+        now = datetime.now(ZoneInfo("Asia/Kolkata"))
+        self.assertTrue(feed_control.heartbeat_is_current({"connection": "CONNECTED", "updated_at_ist": now.isoformat()}))
+        self.assertFalse(feed_control.heartbeat_is_current({"connection": "CONNECTED", "updated_at_ist": (now - timedelta(seconds=90)).isoformat()}))
+        self.assertFalse(feed_control.heartbeat_is_current({"connection": "STOPPED", "updated_at_ist": now.isoformat()}))
+        self.assertFalse(feed_control.heartbeat_is_current({"connection": "CONNECTED", "updated_at_ist": now.replace(tzinfo=None).isoformat()}))
+
+    def test_pid_is_read_from_provider_status(self):
+        self.assertEqual(feed_control.provider_pid("Angel One", {"supervisor_pid": 1234}), 1234)
+        self.assertEqual(feed_control.provider_pid("m.Stock", {"runner_pid": 5678}), 5678)
+        self.assertIsNone(feed_control.provider_pid("m.Stock", {}))
+
+    def test_running_state_uses_process_pid_even_if_ticks_are_stale(self):
+        with patch.object(feed_control, "pid_is_running", return_value=True):
+            self.assertTrue(feed_control.provider_is_running("Angel One", {"supervisor_pid": 1234, "status": "STALE"}))
+
+    def test_stop_mstock_sends_graceful_break_to_its_process_group(self):
+        with patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}), \
+             patch.object(feed_control, "pid_is_running", return_value=True), \
+             patch.object(feed_control.os, "kill") as kill:
+            self.assertEqual(feed_control.stop_provider("m.Stock"), 5678)
+            kill.assert_called_once_with(5678, feed_control.signal.CTRL_BREAK_EVENT if os_name_is_windows() else feed_control.signal.SIGINT)
+
+    def test_angel_stop_writes_pid_scoped_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            request_path = Path(directory) / "dashboard_stop.request"
+            with patch.object(feed_control, "read_provider_status", return_value={"supervisor_pid": 4321}), \
+                 patch.object(feed_control, "provider_pid", return_value=4321), \
+                 patch.object(feed_control, "pid_is_running", return_value=True), \
+                 patch.object(feed_control, "SHARED", Path(directory)):
+                self.assertEqual(feed_control.stop_provider("Angel One"), 4321)
+            request = json.loads(request_path.read_text(encoding="utf-8"))
+            self.assertEqual(request["action"], "STOP")
+            self.assertEqual(request["supervisor_pid"], 4321)
+
+
+def os_name_is_windows() -> bool:
+    import os
+    return os.name == "nt"
+
+
+if __name__ == "__main__":
+    unittest.main()
