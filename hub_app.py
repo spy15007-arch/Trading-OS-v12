@@ -14,14 +14,7 @@ from market_structure.chart import build_market_structure_figure
 from market_structure.consumer import read_market_map_status
 from market_structure.live_chart import read_live_index_candles
 
-from dashboard.feed_control import (
-    connect_provider,
-    dashboard_stop_supported,
-    provider_is_running,
-    provider_pid,
-    read_provider_status,
-    stop_provider,
-)
+from dashboard.feed_control import render_provider_controls
 
 ROOT = Path(__file__).resolve().parent
 IST = ZoneInfo("Asia/Kolkata")
@@ -219,67 +212,10 @@ def main() -> None:
     st.divider()
     st.subheader("MARKET DATA PROVIDER CONTROL — READ ONLY")
     st.caption(
-        "Choose either provider, both, or neither. Each feed has independent Connect and Stop controls. "
-        "Connections start only when you press Connect; no provider is mandatory."
+        "Choose either provider, both, or neither. Controls are always clickable; "
+        "each provider has one shared, read-only process across all dashboards."
     )
-
-    provider_columns = st.columns(2)
-    for column, provider in zip(provider_columns, ("Angel One", "m.Stock")):
-        status = read_provider_status(provider)
-        running = provider_is_running(provider, status)
-        pid = provider_pid(provider, status)
-        connection = str(status.get("connection", "NOT STARTED")).upper()
-        health = str(status.get("status", "UNKNOWN")).upper()
-        with column:
-            with st.container(border=True):
-                st.markdown(f"### {provider.upper()}")
-                st.metric("Socket / tick health", f"{connection} / {health}")
-                st.caption(
-                    f"Process: {'RUNNING' if running else 'STOPPED'} · "
-                    f"PID: {pid if pid else 'not published'}"
-                )
-                st.caption(
-                    f"Last exchange tick: {status.get('last_tick_ist', 'not received')} · "
-                    f"Ticks: {int(status.get('tick_count', 0) or 0)}"
-                )
-                connect_col, stop_col = st.columns(2)
-                if connect_col.button(
-                    f"CONNECT {provider.upper()} · READ ONLY",
-                    key=f"hub_connect_{provider.lower().replace('.', '').replace(' ', '_')}",
-                    type="primary",
-                    width="stretch",
-                    disabled=running,
-                ):
-                    try:
-                        started_pid = connect_provider(provider)
-                        st.success(f"{provider} started from this dashboard (PID {started_pid}).")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Could not start {provider}: {type(exc).__name__}: {exc}")
-                legacy_session = running and not dashboard_stop_supported(provider)
-                if stop_col.button(
-                    f"STOP {provider.upper()}",
-                    key=f"hub_stop_{provider.lower().replace('.', '').replace(' ', '_')}",
-                    width="stretch",
-                    disabled=(not running or legacy_session),
-                ):
-                    try:
-                        stopped_pid = stop_provider(provider)
-                        st.info(f"Graceful stop requested for {provider} (PID {stopped_pid}).")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
-                if legacy_session:
-                    st.warning(
-                        "This is an older feed process and does not support dashboard Stop yet. "
-                        "Use Ctrl+C in its original PowerShell console for this one-time migration. "
-                        "New dashboard-started sessions will be controllable here."
-                    )
-                elif running:
-                    st.success("Process is active. Socket connection does not guarantee fresh exchange ticks.")
-                else:
-                    st.info("STOPPED · Connect whenever you choose to use this provider.")
-
+    render_provider_controls(st, key_prefix="hub")
     st.markdown("**Broker order placement: DISABLED**")
     st.caption(
         "m.Stock authentication prompts appear in its locally opened console. Keep API keys, passwords "

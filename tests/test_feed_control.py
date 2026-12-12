@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -30,75 +32,111 @@ class FeedControlTests(unittest.TestCase):
              patch.object(feed_control, "pid_is_running", return_value=True):
             self.assertTrue(feed_control.provider_is_running("Angel One", {"supervisor_pid": 1234, "status": "STALE"}))
 
-
-    def test_legacy_angel_one_supervisor_is_not_dashboard_stoppable(self):
-        with tempfile.TemporaryDirectory() as directory:
-            service_path = Path(directory) / "supervisor_status.json"
-            service_path.write_text(json.dumps({"state": "RUNNING", "supervisor_pid": 1234}), encoding="utf-8")
-            with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": service_path, "launch_record": None}):
-                self.assertFalse(feed_control.dashboard_stop_supported("Angel One"))
-                with patch.object(feed_control, "read_provider_status", return_value={"supervisor_pid": 1234}), \
-                     patch.object(feed_control, "provider_pid", return_value=1234), \
-                     patch.object(feed_control, "pid_is_running", return_value=True):
-                    with self.assertRaisesRegex(RuntimeError, "not owned by the dashboard"):
-                        feed_control.stop_provider("Angel One")
-
-    def test_new_angel_one_supervisor_advertises_dashboard_stop(self):
-        with tempfile.TemporaryDirectory() as directory:
-            service_path = Path(directory) / "supervisor_status.json"
-            service_path.write_text(json.dumps({
-                "state": "RUNNING",
-                "supervisor_pid": 1234,
-                "control_channel": "dashboard_stop_file_v1",
-            }), encoding="utf-8")
-            with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": service_path}):
-                self.assertTrue(feed_control.dashboard_stop_supported("Angel One"))
-
-    def test_mstock_dashboard_stop_requires_owned_process_group(self):
-        with tempfile.TemporaryDirectory() as directory:
-            launch_path = Path(directory) / "dashboard_launch.json"
-            launch_path.write_text(json.dumps({
-                "pid": 5678,
-                "control_channel": "process_group_ctrl_break_v1",
-            }), encoding="utf-8")
-            with patch.dict(feed_control.FEEDS["m.Stock"], {"launch_record": launch_path}), \
-                 patch.object(feed_control, "pid_is_running", return_value=True), \
-                 patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}):
-                self.assertTrue(feed_control.dashboard_stop_supported("m.Stock"))
-
-    def test_mstock_legacy_pid_is_not_dashboard_stoppable(self):
-        with tempfile.TemporaryDirectory() as directory:
-            launch_path = Path(directory) / "dashboard_launch.json"
-            with patch.dict(feed_control.FEEDS["m.Stock"], {"launch_record": launch_path}), \
-                 patch.object(feed_control, "pid_is_running", return_value=True), \
-                 patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}):
-                self.assertFalse(feed_control.dashboard_stop_supported("m.Stock"))
-
-    def test_stop_mstock_sends_graceful_break_to_its_process_group(self):
+    def test_connect_is_idempotent_when_process_is_running(self):
         with patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}), \
-             patch.object(feed_control, "dashboard_stop_supported", return_value=True), \
+             patch.object(feed_control, "provider_pid", return_value=5678), \
              patch.object(feed_control, "pid_is_running", return_value=True), \
+             patch.object(feed_control.subprocess, "Popen") as popen:
+            result = feed_control.connect_provider("m.Stock")
+        self.assertEqual(result.action, "already_running")
+        self.assertEqual(result.pid, 5678)
+        popen.assert_not_called()
+
+    def test_connect_does_not_duplicate_unmanaged_current_heartbeat(self):
+        now = datetime.now(ZoneInfo("Asia/Kolkata")).isoformat()
+        with patch.object(feed_control, "read_provider_status", return_value={"connection": "CONNECTED", "updated_at_ist": now}), \
+             patch.object(feed_control, "provider_pid", return_value=None), \
+             patch.object(feed_control, "heartbeat_is_current", return_value=True), \
+             patch.object(feed_control.subprocess, "Popen") as popen:
+            result = feed_control.connect_provider("Angel One")
+        self.assertEqual(result.action, "active_unmanaged")
+        popen.assert_not_called()
+
+    def test_connect_starts_with_new_process_group_and_writes_owner_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runner = root / "run_mstock_feed.py"
+            runner.write_text("# test runner\n", encoding="utf-8")
+            launch = root / "dashboard_launch.json"
+            status = root / "feed_status.json"
+            lock = root / "dashboard_start.lock"
+            config = {
+                "runner": runner, "status": status, "service_status": None,
+                "launch_record": launch, "start_lock": lock, "pid_keys": ("runner_pid",),
+            }
+            with patch.dict(feed_control.FEEDS, {"m.Stock": config}), \
+                 patch.object(feed_control, "read_provider_status", return_value={}), \
+                 patch.object(feed_control, "provider_pid", return_value=None), \
+                 patch.object(feed_control, "heartbeat_is_current", return_value=False), \
+                 patch.object(feed_control.subprocess, "Popen", return_value=SimpleNamespace(pid=43210)) as popen:
+                result = feed_control.connect_provider("m.Stock")
+            self.assertEqual(result.action, "started")
+            self.assertEqual(result.pid, 43210)
+            popen.assert_called_once()
+            record = json.loads(launch.read_text(encoding="utf-8"))
+            self.assertEqual(record["pid"], 43210)
+            self.assertEqual(record["control_channel"], "process_group_ctrl_break_v1")
+            self.assertEqual(record["broker_order_placement"], "DISABLED")
+            self.assertFalse(lock.exists())
+
+    def test_connect_lock_prevents_parallel_duplicate_start(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = root / "dashboard_start.lock"
+            lock.write_text("another process", encoding="utf-8")
+            with patch.dict(feed_control.FEEDS["Angel One"], {"start_lock": lock}), \
+                 patch.object(feed_control, "read_provider_status", return_value={}), \
+                 patch.object(feed_control, "provider_pid", return_value=None), \
+                 patch.object(feed_control, "heartbeat_is_current", return_value=False), \
+                 patch.object(feed_control.subprocess, "Popen") as popen:
+                result = feed_control.connect_provider("Angel One")
+            self.assertEqual(result.action, "start_in_progress")
+            popen.assert_not_called()
+
+    def test_stop_already_stopped_is_idempotent(self):
+        with patch.object(feed_control, "read_provider_status", return_value={}), \
+             patch.object(feed_control, "provider_pid", return_value=None), \
+             patch.object(feed_control, "heartbeat_is_current", return_value=False):
+            result = feed_control.stop_provider("Angel One")
+        self.assertEqual(result.action, "already_stopped")
+
+    def test_legacy_stop_is_reported_without_terminating_process(self):
+        with patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678}), \
+             patch.object(feed_control, "provider_pid", return_value=5678), \
+             patch.object(feed_control, "pid_is_running", return_value=True), \
+             patch.object(feed_control, "dashboard_stop_supported", return_value=False), \
              patch.object(feed_control.os, "kill") as kill:
-            self.assertEqual(feed_control.stop_provider("m.Stock"), 5678)
-            kill.assert_called_once_with(5678, feed_control.signal.CTRL_BREAK_EVENT if os_name_is_windows() else feed_control.signal.SIGINT)
+            result = feed_control.stop_provider("m.Stock")
+        self.assertEqual(result.action, "legacy_unsupported")
+        kill.assert_not_called()
+
+    def test_stop_works_when_socket_is_disconnected(self):
+        with patch.object(feed_control, "read_provider_status", return_value={"runner_pid": 5678, "connection": "DISCONNECTED"}), \
+             patch.object(feed_control, "provider_pid", return_value=5678), \
+             patch.object(feed_control, "pid_is_running", return_value=True), \
+             patch.object(feed_control, "dashboard_stop_supported", return_value=True), \
+             patch.object(feed_control.os, "kill") as kill:
+            result = feed_control.stop_provider("m.Stock")
+        self.assertEqual(result.action, "stop_requested")
+        kill.assert_called_once()
 
     def test_angel_stop_writes_pid_scoped_request(self):
         with tempfile.TemporaryDirectory() as directory:
             request_path = Path(directory) / "angelone_shared" / "dashboard_stop.request"
-            with patch.object(feed_control, "read_provider_status", return_value={"supervisor_pid": 4321}), \
+            config = dict(feed_control.FEEDS["Angel One"])
+            config["launch_record"] = Path(directory) / "dashboard_launch.json"
+            config["service_status"] = Path(directory) / "supervisor_status.json"
+            with patch.dict(feed_control.FEEDS, {"Angel One": config}), \
+                 patch.object(feed_control, "read_provider_status", return_value={"supervisor_pid": 4321}), \
                  patch.object(feed_control, "provider_pid", return_value=4321), \
                  patch.object(feed_control, "pid_is_running", return_value=True), \
                  patch.object(feed_control, "dashboard_stop_supported", return_value=True), \
                  patch.object(feed_control, "SHARED", Path(directory)):
-                self.assertEqual(feed_control.stop_provider("Angel One"), 4321)
+                result = feed_control.stop_provider("Angel One")
+            self.assertEqual(result.action, "stop_requested")
             request = json.loads(request_path.read_text(encoding="utf-8"))
             self.assertEqual(request["action"], "STOP")
             self.assertEqual(request["supervisor_pid"], 4321)
-
-
-def os_name_is_windows() -> bool:
-    import os
-    return os.name == "nt"
 
 
 if __name__ == "__main__":
