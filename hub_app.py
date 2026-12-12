@@ -62,6 +62,27 @@ def load_feed_status(path: Path) -> dict:
         return {}
 
 
+def feed_is_active(status: dict, max_age_seconds: int = 25) -> bool:
+    """Compatibility health predicate retained for existing tests and diagnostics."""
+    if (
+        not isinstance(status, dict)
+        or str(status.get("connection", "")).upper() != "CONNECTED"
+        or str(status.get("status", "")).upper() != "RECEIVING"
+    ):
+        return False
+    stamp_text = status.get("updated_at_ist")
+    if not stamp_text:
+        return False
+    try:
+        stamp = datetime.fromisoformat(str(stamp_text))
+        if stamp.tzinfo is None:
+            return False
+        age = (datetime.now(stamp.tzinfo) - stamp).total_seconds()
+        return -5 <= age <= max_age_seconds
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def inject_theme() -> None:
     st.markdown(
         """
