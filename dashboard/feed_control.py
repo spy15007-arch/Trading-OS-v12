@@ -111,17 +111,21 @@ def provider_is_running(provider: str, status: dict | None = None) -> bool:
 
 def dashboard_stop_supported(provider: str) -> bool:
     """Return true only when the running feed understands this dashboard's graceful control path."""
-    if provider == "m.Stock":
-        return provider_pid(provider) is not None
     launch_path = FEEDS[provider].get("launch_record")
     if launch_path:
         try:
             launch = json.loads(launch_path.read_text(encoding="utf-8"))
             if int(launch.get("pid") or 0) == (provider_pid(provider) or -1):
-                if launch.get("control_channel") == "dashboard_stop_file_v1":
+                expected = (
+                    "dashboard_stop_file_v1" if provider == "Angel One"
+                    else "process_group_ctrl_break_v1"
+                )
+                if launch.get("control_channel") == expected:
                     return True
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             pass
+    if provider == "m.Stock":
+        return False
     service_path = FEEDS[provider].get("service_status")
     if not service_path:
         return False
@@ -189,13 +193,13 @@ def stop_provider(provider: str) -> int:
         raise RuntimeError(f"No active {provider} process ID is available.")
     if not pid_is_running(pid):
         raise RuntimeError(f"{provider} process {pid} is no longer running; refresh the dashboard.")
+    if not dashboard_stop_supported(provider):
+        raise RuntimeError(
+            f"This {provider} feed is not owned by the dashboard's graceful-stop channel. "
+            "Use Ctrl+C in its original PowerShell console for this one-time migration. "
+            "No process termination was attempted."
+        )
     if provider == "Angel One":
-        if not dashboard_stop_supported(provider):
-            raise RuntimeError(
-                "This Angel One supervisor is an older version and cannot receive dashboard Stop requests. "
-                "For this one-time migration, stop it with Ctrl+C in its original PowerShell console. "
-                "Do not terminate the worker separately."
-            )
         request_path = SHARED / "angelone_shared" / "dashboard_stop.request"
         request_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = request_path.with_suffix(".request.tmp")
