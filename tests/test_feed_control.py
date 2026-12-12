@@ -40,7 +40,7 @@ class FeedControlTests(unittest.TestCase):
                 with patch.object(feed_control, "read_provider_status", return_value={"supervisor_pid": 1234}), \
                      patch.object(feed_control, "provider_pid", return_value=1234), \
                      patch.object(feed_control, "pid_is_running", return_value=True):
-                    with self.assertRaisesRegex(RuntimeError, "older version"):
+                    with self.assertRaisesRegex(RuntimeError, "not owned by the dashboard"):
                         feed_control.stop_provider("Angel One")
 
     def test_new_angel_one_supervisor_advertises_dashboard_stop(self):
