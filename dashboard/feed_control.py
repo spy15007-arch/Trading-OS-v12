@@ -23,7 +23,7 @@ FEEDS = {
     "m.Stock": {
         "runner": ROOT / "run_mstock_feed.py",
         "status": SHARED / "mstock_shared" / "feed_status.json",
-        "pid_keys": ("runner_pid", "process_pid"),
+        "pid_keys": ("launcher_pid", "runner_pid", "process_pid"),
     },
 }
 
