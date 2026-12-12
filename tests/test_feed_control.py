@@ -20,12 +20,14 @@ class FeedControlTests(unittest.TestCase):
         self.assertFalse(feed_control.heartbeat_is_current({"connection": "CONNECTED", "updated_at_ist": now.replace(tzinfo=None).isoformat()}))
 
     def test_pid_is_read_from_provider_status(self):
-        self.assertEqual(feed_control.provider_pid("Angel One", {"supervisor_pid": 1234}), 1234)
+        with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": None}):
+            self.assertEqual(feed_control.provider_pid("Angel One", {"supervisor_pid": 1234}), 1234)
         self.assertEqual(feed_control.provider_pid("m.Stock", {"launcher_pid": 5678, "runner_pid": 6789}), 5678)
         self.assertIsNone(feed_control.provider_pid("m.Stock", {}))
 
     def test_running_state_uses_process_pid_even_if_ticks_are_stale(self):
-        with patch.object(feed_control, "pid_is_running", return_value=True):
+        with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": None}), \
+             patch.object(feed_control, "pid_is_running", return_value=True):
             self.assertTrue(feed_control.provider_is_running("Angel One", {"supervisor_pid": 1234, "status": "STALE"}))
 
     def test_stop_mstock_sends_graceful_break_to_its_process_group(self):
