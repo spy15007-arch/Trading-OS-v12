@@ -95,6 +95,21 @@ def provider_is_running(provider: str, status: dict | None = None) -> bool:
     return pid_is_running(provider_pid(provider, payload)) or heartbeat_is_current(payload)
 
 
+
+def dashboard_stop_supported(provider: str) -> bool:
+    """Return true only when the running feed understands this dashboard's graceful control path."""
+    if provider == "m.Stock":
+        return provider_pid(provider) is not None
+    service_path = FEEDS[provider].get("service_status")
+    if not service_path:
+        return False
+    try:
+        service = json.loads(service_path.read_text(encoding="utf-8"))
+        return service.get("control_channel") == "dashboard_stop_file_v1"
+    except (OSError, json.JSONDecodeError):
+        return False
+
+
 def connect_provider(provider: str) -> int:
     if provider not in FEEDS:
         raise ValueError(f"Unsupported provider: {provider}")
@@ -140,6 +155,12 @@ def stop_provider(provider: str) -> int:
     if not pid_is_running(pid):
         raise RuntimeError(f"{provider} process {pid} is no longer running; refresh the dashboard.")
     if provider == "Angel One":
+        if not dashboard_stop_supported(provider):
+            raise RuntimeError(
+                "This Angel One supervisor is an older version and cannot receive dashboard Stop requests. "
+                "For this one-time migration, stop it with Ctrl+C in its original PowerShell console. "
+                "Do not terminate the worker separately."
+            )
         request_path = SHARED / "angelone_shared" / "dashboard_stop.request"
         request_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = request_path.with_suffix(".request.tmp")
