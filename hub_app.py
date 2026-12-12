@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import json
-import signal
-import subprocess
-import sys
 from datetime import datetime
 from pathlib import Path
 from urllib.error import URLError
@@ -26,10 +23,6 @@ from dashboard.feed_control import (
 )
 
 ROOT = Path(__file__).resolve().parent
-ANGELONE_STATUS_FILE = Path.home() / ".trading_intelligence" / "angelone_shared" / "feed_status.json"
-MSTOCK_STATUS_FILE = Path.home() / ".trading_intelligence" / "mstock_shared" / "feed_status.json"
-ANGELONE_RUNNER = ROOT / "run_angelone_feed.py"
-MSTOCK_RUNNER = ROOT / "run_mstock_feed.py"
 IST = ZoneInfo("Asia/Kolkata")
 WORKSPACES = [
     {
@@ -67,42 +60,6 @@ def load_feed_status(path: Path) -> dict:
         return value if isinstance(value, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
-
-
-def feed_is_active(status: dict, max_age_seconds: int = 25) -> bool:
-    """Only call a provider active while its status heartbeat is fresh."""
-    stamp_text = status.get("updated_at_ist")
-    if (
-        not stamp_text
-        or str(status.get("connection", "")).upper() != "CONNECTED"
-        or str(status.get("status", "")).upper() != "RECEIVING"
-    ):
-        return False
-    try:
-        stamp = datetime.fromisoformat(str(stamp_text))
-        if stamp.tzinfo is None:
-            return False
-        age = (datetime.now(stamp.tzinfo) - stamp).total_seconds()
-        return -5 <= age <= max_age_seconds
-    except (TypeError, ValueError, OverflowError):
-        return False
-
-
-def launch_feed(provider: str) -> subprocess.Popen:
-    runner = ANGELONE_RUNNER if provider == "Angel One" else MSTOCK_RUNNER
-    if not runner.is_file():
-        raise FileNotFoundError(f"{provider} feed runner not found: {runner}")
-    flags = 0
-    if sys.platform == "win32":
-        flags = (
-            getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        )
-    return subprocess.Popen(
-        [sys.executable, str(runner)],
-        cwd=str(ROOT),
-        creationflags=flags,
-    )
 
 
 def inject_theme() -> None:
