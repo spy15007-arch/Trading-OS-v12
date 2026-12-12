@@ -209,7 +209,7 @@ def render_live_feed_panel() -> None:
     with st.expander("ANGEL ONE LIVE FEED — 5-MINUTE NSE CANDLES", expanded=True):
         live_status = read_equity_feed_status()
         if not live_status:
-            st.info("Live feed is not running. Start run_angelone_feed.py locally after configuring the ignored .env file.")
+            st.info("Live feed is stopped. Use CONNECT ANGEL ONE in the dashboard when you want this provider.")
         else:
             connection = str(live_status.get("connection", "UNKNOWN")).upper()
             provider_status = str(live_status.get("equity_status", live_status.get("status", "UNKNOWN"))).upper()
@@ -346,7 +346,7 @@ def render_mstock_feed_panel() -> None:
         except (OSError, json.JSONDecodeError):
             status = {}
         if not status:
-            st.info("m.Stock Type A feed has not been started. Configure local credentials, then use CONNECT m.STOCK in the sidebar.")
+            st.info("m.Stock Type A feed is stopped. Use CONNECT m.STOCK in the sidebar when you want this provider.")
         else:
             connection = str(status.get("connection", "UNKNOWN")).upper()
             a, b, c, d = st.columns(4)
