@@ -25,6 +25,7 @@ SHARED_STATUS = SHARED_DIR / "feed_status.json"
 LOCAL_STATUS = ROOT / "reports" / "angelone_live" / "feed_status.json"
 LOCK_FILE = SHARED_DIR / "feed_supervisor.lock"
 SERVICE_STATUS = SHARED_DIR / "supervisor_status.json"
+STOP_REQUEST = SHARED_DIR / "dashboard_stop.request"
 LOG_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TradingOS" / "logs"
 LOG_FILE = LOG_DIR / "angelone_feed_supervisor.log"
 
@@ -222,9 +223,34 @@ def stop_worker(worker: subprocess.Popen, reason: str) -> None:
             pass
 
 
+def dashboard_stop_requested() -> bool:
+    """Consume a stop request addressed to this supervisor PID."""
+    if not STOP_REQUEST.is_file():
+        return False
+    try:
+        request = read_json(STOP_REQUEST)
+        target_pid = int(request.get("supervisor_pid") or 0)
+    except (TypeError, ValueError):
+        target_pid = 0
+    if target_pid != os.getpid():
+        # Remove stale/malformed requests so they cannot affect a later session.
+        try:
+            STOP_REQUEST.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
+    try:
+        STOP_REQUEST.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return str(request.get("action", "")).upper() == "STOP"
+
+
 def wait_before_restart(seconds: int, restart_count: int, detail: str) -> bool:
     """Keep the dashboard heartbeat current during backoff and allow a clean stop."""
     for _ in range(max(0, seconds)):
+        if dashboard_stop_requested():
+            return False
         try:
             time.sleep(1)
         except KeyboardInterrupt:
@@ -277,6 +303,12 @@ def main() -> int:
                     publish_service_state("RUNNING", restart_count, worker.pid)
 
                     while True:
+                        if dashboard_stop_requested():
+                            log("Dashboard requested a graceful Angel One feed stop.")
+                            stop_worker(worker, "dashboard stop requested")
+                            publish_feed_state("STOPPED", None, restart_count, None)
+                            publish_service_state("STOPPED", restart_count, None, "Stopped from Trading OS dashboard.")
+                            return 0
                         exit_code = worker.poll()
                         if exit_code is not None:
                             break
