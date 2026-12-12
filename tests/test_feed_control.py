@@ -22,7 +22,7 @@ class FeedControlTests(unittest.TestCase):
     def test_pid_is_read_from_provider_status(self):
         with patch.dict(feed_control.FEEDS["Angel One"], {"service_status": None}):
             self.assertEqual(feed_control.provider_pid("Angel One", {"supervisor_pid": 1234}), 1234)
-        self.assertEqual(feed_control.provider_pid("m.Stock", {"launcher_pid": 5678, "runner_pid": 6789}), 5678)
+        self.assertEqual(feed_control.provider_pid("m.Stock", {"launcher_pid": 1234, "runner_pid": 5678}), 5678)
         self.assertIsNone(feed_control.provider_pid("m.Stock", {}))
 
     def test_running_state_uses_process_pid_even_if_ticks_are_stale(self):
