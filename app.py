@@ -13,14 +13,7 @@ import streamlit as st
 from scanner.market_positioning import build_live_market_positioning
 from scanner.live.institutional_flows import fetch_institutional_data
 
-from dashboard.feed_control import (
-    connect_provider,
-    dashboard_stop_supported,
-    provider_is_running,
-    provider_pid,
-    read_provider_status,
-    stop_provider,
-)
+from dashboard.feed_control import render_provider_controls
 
 
 REPORT_DIR = Path("reports")
@@ -124,62 +117,7 @@ st.sidebar.markdown("**Market data:** READ ONLY")
 st.sidebar.markdown("**Broker order placement:** DISABLED")
 st.sidebar.caption("Signal research and paper tracking only. Manual execution remains separate.")
 st.sidebar.divider()
-def render_provider_sidebar(provider: str) -> None:
-    status = read_provider_status(provider)
-    running = provider_is_running(provider, status)
-    pid = provider_pid(provider, status)
-    connection = str(status.get("connection", "NOT STARTED")).upper()
-    health = str(status.get("status", "UNKNOWN")).upper()
-    st.sidebar.markdown(f"### {provider.upper()} · READ ONLY")
-    st.sidebar.caption(f"Process: {'RUNNING' if running else 'STOPPED'} · Socket: {connection} · Tick health: {health}")
-    if status:
-        st.sidebar.caption(
-            f"Last tick: {status.get('last_tick_ist', 'not received')} · "
-            f"Ticks: {int(status.get('tick_count', 0) or 0)}"
-        )
-    left, right = st.sidebar.columns(2)
-    if left.button(
-        f"CONNECT {provider.upper()} · READ ONLY",
-        key=f"connect_{provider.lower().replace('.', '').replace(' ', '_')}",
-        type="primary",
-        width="stretch",
-        disabled=running,
-    ):
-        try:
-            started_pid = connect_provider(provider)
-            st.sidebar.success(f"{provider} started from this dashboard (PID {started_pid}).")
-            st.rerun()
-        except Exception as exc:
-            st.sidebar.error(f"Could not start {provider}: {type(exc).__name__}: {exc}")
-    legacy_session = running and not dashboard_stop_supported(provider)
-    if right.button(
-        f"STOP {provider.upper()}",
-        key=f"stop_{provider.lower().replace('.', '').replace(' ', '_')}",
-        width="stretch",
-        disabled=(not running or legacy_session),
-    ):
-        try:
-            stopped_pid = stop_provider(provider)
-            st.sidebar.info(f"Graceful stop requested for {provider} (PID {stopped_pid}).")
-            st.rerun()
-        except Exception as exc:
-            st.sidebar.error(f"Could not stop {provider}: {type(exc).__name__}: {exc}")
-    if legacy_session:
-        st.sidebar.warning(
-            "This is an older feed process and does not support the dashboard Stop channel. "
-            "For this one-time migration, use Ctrl+C in its original PowerShell console. "
-            "Future dashboard-started sessions will be controllable here."
-        )
-    elif running and pid:
-        st.sidebar.success(f"Feed process PID {pid} is under dashboard lifecycle control.")
-    else:
-        st.sidebar.info(f"{provider} is stopped. Connect only when you choose to use this provider.")
-    st.sidebar.markdown("**Broker order placement: DISABLED**")
-
-
-render_provider_sidebar("Angel One")
-st.sidebar.divider()
-render_provider_sidebar("m.Stock")
+render_provider_controls(st.sidebar, key_prefix="equity")
 st.sidebar.divider()
 
 st.markdown(
