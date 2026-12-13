@@ -15,6 +15,28 @@ CANDLE_COLUMNS = [
 ]
 
 
+
+def supported_index_spot_tokens(exchange_token_map: dict[int, dict[str, str]]) -> dict[str, str]:
+    """Return only NIFTY/BANKNIFTY/SENSEX spot tokens; never VIX or futures."""
+    allowed = {"NIFTY", "BANKNIFTY", "SENSEX"}
+    result: dict[str, str] = {}
+    for instruments in exchange_token_map.values():
+        for token, label in instruments.items():
+            symbol = str(label).strip().upper()
+            if symbol not in allowed:
+                continue
+            token_text = str(token).strip()
+            if not token_text.isdigit():
+                raise ValueError(f"Invalid index spot token for {symbol}.")
+            if symbol in result.values() or token_text in result:
+                raise ValueError(f"Duplicate index spot token mapping for {symbol}.")
+            result[token_text] = symbol
+    missing = allowed.difference(result.values())
+    if missing:
+        raise ValueError("Missing supported index spot tokens: " + ", ".join(sorted(missing)))
+    return result
+
+
 class CandleBuilder:
     """Thread-safe 5-minute candle aggregator using exchange timestamps.
 

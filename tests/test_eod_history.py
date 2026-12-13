@@ -86,6 +86,42 @@ class AngelOneDailyHistoryTests(unittest.TestCase):
         self.assertEqual(len(frame), MINIMUM_HISTORY_BARS)
         self.assertEqual(api.calls, [])
 
+    def test_current_short_history_cache_is_reused_without_rest_request(self):
+        api = FakeAPI()
+        with tempfile.TemporaryDirectory() as folder:
+            client = AngelOneDailyHistoryClient(api, cache_dir=folder, sleep=lambda _: None)
+            cached = normalize_candles(candle_rows(180))
+            cached.to_csv(client._cache_path("NEWIPO", "54321"), index=True, index_label="Date")
+            target = cached.index[-1].date()
+            frame, source = client.fetch_history("NEWIPO", "54321", target_date=target)
+        self.assertEqual(source, "CACHE_INSUFFICIENT_CURRENT")
+        self.assertEqual(len(frame), 180)
+        self.assertEqual(api.calls, [])
+
+    def test_rate_limit_response_uses_long_backoff_then_retries(self):
+        class SequenceAPI:
+            def __init__(self):
+                self.calls = []
+                self.responses = [
+                    {"status": False, "message": "Too many requests", "errorcode": "AB1021", "data": None},
+                    {"status": True, "data": candle_rows()},
+                ]
+
+            def getCandleData(self, params):
+                self.calls.append(dict(params))
+                return self.responses.pop(0)
+
+        api = SequenceAPI()
+        clock = FakeClock()
+        with tempfile.TemporaryDirectory() as folder:
+            client = AngelOneDailyHistoryClient(
+                api, cache_dir=folder, sleep=clock.sleep, monotonic=clock.monotonic
+            )
+            frame = client._request_candles("12345", date(2025, 1, 1), date(2025, 11, 1))
+        self.assertFalse(frame.empty)
+        self.assertEqual(len(api.calls), 2)
+        self.assertIn(60.0, clock.sleeps)
+
     def test_incremental_request_is_rate_limited(self):
         api = FakeAPI()
         clock = FakeClock()

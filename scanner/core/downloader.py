@@ -145,20 +145,33 @@ def get_nifty500_symbols() -> list[str]:
 
 
 
-def get_nifty_total_market_symbols() -> list[str]:
-    """Load NSE's official 750-stock Nifty Total Market universe.
+def _validate_total_market_count(symbols: list[str], source: str) -> None:
+    """Warn on normal index-size drift; reject only implausible responses."""
+    count = len(symbols)
+    if not 500 <= count <= 1000:
+        raise RuntimeError(
+            f"Implausible Nifty Total Market constituent count from {source}: {count}"
+        )
+    if not 720 <= count <= 780:
+        print(
+            f"WARNING: Nifty Total Market count is {count} from {source}; "
+            "outside the usual 720-780 review band. Keeping the official "
+            "deduplicated constituent list for inspection."
+        )
 
-    The index comprises the Nifty 500 plus Nifty Microcap 250. Prefer NSE's
-    consolidated constituent file; fall back to the two official index lists
-    if the consolidated archive is temporarily unavailable.
+
+def get_nifty_total_market_symbols() -> list[str]:
+    """Load NSE's official Nifty Total Market constituent universe.
+
+    NSE's nominal index size is 750, but published constituent files can
+    differ during index reviews and corporate actions. The official downloaded
+    list is authoritative: warn on unusual counts, reject only implausible
+    responses, and always deduplicate symbols.
     """
     primary_error = None
     try:
         symbols = _read_constituents(NIFTY_TOTAL_MARKET_URL)
-        if not 720 <= len(symbols) <= 780:
-            raise RuntimeError(
-                f"Unexpected Nifty Total Market constituent count: {len(symbols)}"
-            )
+        _validate_total_market_count(symbols, "consolidated constituent file")
         print(f"Nifty Total Market universe loaded: {len(symbols)} unique symbols")
         return symbols
     except Exception as exc:
@@ -198,10 +211,7 @@ def get_nifty_total_market_symbols() -> list[str]:
             )
 
         symbols = list(dict.fromkeys(nifty500 + microcap))
-        if not 720 <= len(symbols) <= 780:
-            raise RuntimeError(
-                f"Unexpected combined Nifty Total Market count: {len(symbols)}"
-            )
+        _validate_total_market_count(symbols, "Nifty 500 + Microcap 250 component lists")
         print(
             "Nifty Total Market universe loaded from component indices: "
             f"Nifty 500={len(nifty500)}, Nifty Microcap 250={len(microcap)}, "

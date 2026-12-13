@@ -18,7 +18,10 @@ import pandas as pd
 IST = ZoneInfo("Asia/Kolkata")
 OHLCV = ("Open", "High", "Low", "Close", "Volume")
 DEFAULT_CACHE_DIR = Path.home() / ".trading_intelligence" / "angelone_eod"
-DEFAULT_MIN_REQUEST_INTERVAL_SECONDS = 1.6
+# Use a conservative 30 requests/minute target to leave headroom for other
+# read-only SmartAPI consumers sharing the same client/API quota.
+DEFAULT_MIN_REQUEST_INTERVAL_SECONDS = 2.0
+RATE_LIMIT_RETRY_DELAYS_SECONDS = (60.0, 120.0, 180.0)
 INITIAL_LOOKBACK_DAYS = 730
 INCREMENTAL_OVERLAP_DAYS = 10
 MINIMUM_HISTORY_BARS = 220
@@ -135,28 +138,33 @@ class AngelOneDailyHistoryClient:
             "fromdate": f"{start_date.isoformat()} 09:15",
             "todate": f"{end_date.isoformat()} 15:30",
         }
-        for attempt in range(3):
+        retry_delays = RATE_LIMIT_RETRY_DELAYS_SECONDS
+        for attempt in range(len(retry_delays) + 1):
             self._pace()
             try:
                 response = self.api.getCandleData(params)
-                if not isinstance(response, dict) or response.get("status") is not True:
-                    message = (
-                        response.get("message", "Unknown historical API response")
-                        if isinstance(response, dict) else "Invalid historical API response"
-                    )
-                    code = response.get("errorcode", "") if isinstance(response, dict) else ""
-                    message = f"{message} {code}".strip()
-                    if self._is_rate_limit_error(message) and attempt < 2:
-                        self.sleep(30 * (attempt + 1))
-                        continue
-                    raise RuntimeError(f"Angel One historical candle request failed: {message}")
-                return normalize_candles(response.get("data"))
             except Exception as exc:
-                if self._is_rate_limit_error(exc) and attempt < 2:
-                    self.sleep(30 * (attempt + 1))
+                if self._is_rate_limit_error(exc) and attempt < len(retry_delays):
+                    delay = retry_delays[attempt]
+                    self.sleep(delay)
                     continue
                 raise
-        raise RuntimeError("Angel One historical candle request failed after retries.")
+
+            if not isinstance(response, dict) or response.get("status") is not True:
+                message = (
+                    response.get("message", "Unknown historical API response")
+                    if isinstance(response, dict) else "Invalid historical API response"
+                )
+                code = response.get("errorcode", "") if isinstance(response, dict) else ""
+                message = f"{message} {code}".strip()
+                if self._is_rate_limit_error(message) and attempt < len(retry_delays):
+                    self.sleep(retry_delays[attempt])
+                    continue
+                raise RuntimeError(f"Angel One historical candle request failed: {message}")
+
+            return normalize_candles(response.get("data"))
+
+        raise RuntimeError("Angel One historical candle request failed after rate-limit backoff.")
 
     def fetch_history(
         self,
@@ -187,9 +195,13 @@ class AngelOneDailyHistoryClient:
             and target_date is not None
             and cached_last is not None
             and cached_last >= target_date
-            and len(cache) >= MINIMUM_HISTORY_BARS
         ):
-            return cache, "CACHE_CURRENT"
+            # A current but short IPO/history cache is still a useful cache hit.
+            # Reuse it for this data date; retry it on the next target session,
+            # rather than redownloading the same short history on every rerun.
+            if len(cache) >= MINIMUM_HISTORY_BARS:
+                return cache, "CACHE_CURRENT"
+            return cache, "CACHE_INSUFFICIENT_CURRENT"
 
         if cached_last is None:
             start_date = current.date() - timedelta(days=INITIAL_LOOKBACK_DAYS)

@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
+from scanner.live.candles import CandleBuilder, supported_index_spot_tokens
+from hub_app import feed_is_active
 from scanner.live.angelone import (
     build_index_spot_token_map,
     build_index_futures_token_map,
@@ -28,6 +33,58 @@ class SharedFeedMappingTests(unittest.TestCase):
             index_row("BSE", "SENSEX", "SENSEX", "99919000"),
             index_row("NSE", "INDIA VIX", "INDIA VIX", "99926017"),
         ]
+
+
+    def test_index_candle_map_includes_only_three_supported_spots_not_vix_or_futures(self):
+        exchange_map = {
+            1: {"99926000": "NIFTY", "99926009": "BANKNIFTY", "99926017": "INDIA VIX"},
+            3: {"99919000": "SENSEX"},
+            2: {"8001": "NIFTY FUTURES"},
+        }
+        self.assertEqual(supported_index_spot_tokens(exchange_map), {
+            "99926000": "NIFTY",
+            "99926009": "BANKNIFTY",
+            "99919000": "SENSEX",
+        })
+
+    def test_index_candle_map_rejects_missing_or_duplicate_spot_tokens(self):
+        with self.assertRaisesRegex(ValueError, "Missing supported"):
+            supported_index_spot_tokens({1: {"99926000": "NIFTY"}})
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            supported_index_spot_tokens({
+                1: {"99926000": "NIFTY", "99926001": "NIFTY", "99926009": "BANKNIFTY"},
+                3: {"99919000": "SENSEX"},
+            })
+
+    def test_index_spot_builder_processes_ticks_and_persists_csv(self):
+        ist = ZoneInfo("Asia/Kolkata")
+        stamp = datetime(2026, 12, 9, 9, 16, 10, tzinfo=ist)
+        builder = CandleBuilder({"99926000": "NIFTY"})
+        tick = {
+            "token": "99926000",
+            "exchange_timestamp": int(stamp.timestamp() * 1000),
+            "last_traded_price": 2600010,
+            "volume_trade_for_the_day": 100,
+            "last_traded_quantity": 10,
+        }
+        self.assertTrue(builder.process_tick(tick))
+        later = dict(tick)
+        later["exchange_timestamp"] = int((stamp.replace(second=20)).timestamp() * 1000)
+        later["last_traded_price"] = 2600510
+        later["volume_trade_for_the_day"] = 125
+        self.assertTrue(builder.process_tick(later))
+        self.assertFalse(builder.process_tick(tick))
+        with tempfile.TemporaryDirectory() as folder:
+            path = builder.save_csv(Path(folder) / "index_5m.csv")
+            import pandas as pd
+            frame = pd.read_csv(path)
+        self.assertEqual(len(frame), 1)
+        self.assertEqual(frame.iloc[0]["symbol"], "NIFTY")
+        self.assertEqual(frame.iloc[0]["open"], 26000.10)
+        self.assertEqual(frame.iloc[0]["high"], 26005.10)
+        self.assertEqual(frame.iloc[0]["close"], 26005.10)
+        self.assertEqual(frame.iloc[0]["volume"], 125)
+        self.assertEqual(frame.iloc[0]["tick_count"], 2)
 
     def test_resolves_all_four_shared_index_spot_tokens_from_master(self):
         result = build_index_spot_token_map(self.records)
@@ -117,3 +174,21 @@ class SharedFeedMappingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class ControlCentreFeedHealthTests(unittest.TestCase):
+    def test_connected_socket_with_stale_exchange_ticks_is_not_active(self):
+        stamp = datetime.now(timezone.utc).isoformat()
+        self.assertFalse(feed_is_active({
+            "connection": "CONNECTED", "status": "STALE", "updated_at_ist": stamp
+        }))
+
+    def test_only_receiving_fresh_feed_is_active(self):
+        stamp = datetime.now(timezone.utc).isoformat()
+        self.assertTrue(feed_is_active({
+            "connection": "CONNECTED", "status": "RECEIVING", "updated_at_ist": stamp
+        }))
+        self.assertFalse(feed_is_active({
+            "connection": "CONNECTED", "status": "WAITING_FOR_TICKS", "updated_at_ist": stamp
+        }))

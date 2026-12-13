@@ -25,6 +25,7 @@ SHARED_STATUS = SHARED_DIR / "feed_status.json"
 LOCAL_STATUS = ROOT / "reports" / "angelone_live" / "feed_status.json"
 LOCK_FILE = SHARED_DIR / "feed_supervisor.lock"
 SERVICE_STATUS = SHARED_DIR / "supervisor_status.json"
+STOP_REQUEST = SHARED_DIR / "dashboard_stop.request"
 LOG_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TradingOS" / "logs"
 LOG_FILE = LOG_DIR / "angelone_feed_supervisor.log"
 
@@ -181,6 +182,7 @@ def publish_service_state(state: str, restart_count: int, worker_pid: int | None
         "updated_at_ist": now_ist().isoformat(),
         "detail": detail,
         "log_file": str(LOG_FILE),
+        "control_channel": "dashboard_stop_file_v1",
         "broker_order_placement": "DISABLED",
         "market_data": "READ_ONLY",
     })
@@ -222,9 +224,34 @@ def stop_worker(worker: subprocess.Popen, reason: str) -> None:
             pass
 
 
+def dashboard_stop_requested() -> bool:
+    """Consume a stop request addressed to this supervisor PID."""
+    if not STOP_REQUEST.is_file():
+        return False
+    try:
+        request = read_json(STOP_REQUEST)
+        target_pid = int(request.get("supervisor_pid") or 0)
+    except (TypeError, ValueError):
+        target_pid = 0
+    if target_pid != os.getpid():
+        # Remove stale/malformed requests so they cannot affect a later session.
+        try:
+            STOP_REQUEST.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
+    try:
+        STOP_REQUEST.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return str(request.get("action", "")).upper() == "STOP"
+
+
 def wait_before_restart(seconds: int, restart_count: int, detail: str) -> bool:
     """Keep the dashboard heartbeat current during backoff and allow a clean stop."""
     for _ in range(max(0, seconds)):
+        if dashboard_stop_requested():
+            return False
         try:
             time.sleep(1)
         except KeyboardInterrupt:
@@ -277,6 +304,33 @@ def main() -> int:
                     publish_service_state("RUNNING", restart_count, worker.pid)
 
                     while True:
+                        if dashboard_stop_requested():
+                            log("Dashboard requested a graceful Angel One feed stop.")
+                            publish_service_state(
+                                "STOPPING", restart_count, worker.pid,
+                                "Graceful worker shutdown requested from Trading OS dashboard.",
+                            )
+                            try:
+                                if worker.poll() is None:
+                                    if os.name == "nt":
+                                        worker.send_signal(signal.CTRL_BREAK_EVENT)
+                                    else:
+                                        worker.send_signal(signal.SIGINT)
+                            except OSError as exc:
+                                log(f"Could not signal feed worker for graceful shutdown: {exc}")
+
+                            # Never force-terminate or kill the worker for a dashboard Stop.
+                            # Keep reporting STOPPING until the owned worker exits naturally.
+                            while worker.poll() is None:
+                                publish_service_state(
+                                    "STOPPING", restart_count, worker.pid,
+                                    "Waiting for graceful WebSocket/client shutdown; no force-kill will be used.",
+                                )
+                                time.sleep(POLL_SECONDS)
+
+                            publish_feed_state("STOPPED", None, restart_count, None)
+                            publish_service_state("STOPPED", restart_count, None, "Stopped from Trading OS dashboard.")
+                            return 0
                         exit_code = worker.poll()
                         if exit_code is not None:
                             break

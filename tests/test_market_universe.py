@@ -14,6 +14,33 @@ class NiftyTotalMarketUniverseTests(unittest.TestCase):
         self.assertEqual(result, symbols)
         self.assertEqual(len(result), 750)
 
+    def test_accepts_official_list_with_751_constituents(self):
+        symbols = [f"STOCK{i}.NS" for i in range(751)]
+        with patch.object(downloader, "_read_constituents", return_value=symbols):
+            result = downloader.get_nifty_total_market_symbols()
+
+        self.assertEqual(result, symbols)
+        self.assertEqual(len(result), 751)
+
+    def test_warns_but_keeps_official_list_outside_review_band(self):
+        symbols = [f"STOCK{i}.NS" for i in range(790)]
+        with (
+            patch.object(downloader, "_read_constituents", return_value=symbols),
+            patch("builtins.print") as printed,
+        ):
+            result = downloader.get_nifty_total_market_symbols()
+
+        self.assertEqual(result, symbols)
+        self.assertTrue(
+            any("WARNING" in str(call) for call in printed.call_args_list)
+        )
+
+    def test_rejects_implausible_official_response(self):
+        symbols = [f"STOCK{i}.NS" for i in range(400)]
+        with patch.object(downloader, "_read_constituents", return_value=symbols):
+            with self.assertRaisesRegex(RuntimeError, "Implausible"):
+                downloader.get_nifty_total_market_symbols()
+
     def test_falls_back_to_nifty500_plus_microcap250(self):
         nifty500 = [f"BASE{i}.NS" for i in range(500)]
         microcap = [f"MICRO{i}.NS" for i in range(250)]
