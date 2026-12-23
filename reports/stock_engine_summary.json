@@ -1,17 +1,17 @@
 {
   "scan_mode": "PRE_CLOSE_CHECK",
-  "generated_at_ist": "2026-12-22 21:59:00 IST",
+  "generated_at_ist": "2026-12-23 21:46:33 IST",
   "stocks_in_universe": 751,
   "valid_data_count": 734,
   "coverage_pct": 97.7,
   "scan_status": "COMPLETE",
   "benchmark_status": "VALID",
   "candidate_count": 30,
-  "early_watch_count": 17,
-  "pre_breakout_count": 9,
-  "first_candle_count": 4,
+  "early_watch_count": 3,
+  "pre_breakout_count": 19,
+  "first_candle_count": 8,
   "breakout_retest_count": 0,
   "diagnostic_count": 751,
-  "anomaly_count": 67,
+  "anomaly_count": 78,
   "data_source": "yfinance daily OHLCV; not a guaranteed real-time broker feed"
 }
