@@ -2,7 +2,7 @@
 
 - **Status:** COMPLETE
 - **Mode:** PRE_CLOSE_CHECK
-- **Generated:** 2026-12-25 21:43:29 IST
+- **Generated:** 2026-12-29 01:13:37 IST
 - **Universe / valid histories:** 751 / 734 (97.7%)
 - **Benchmark:** VALID
 - **Candidates:** 30 (FIRST-CANDLE 1; PRE-BREAKOUT 5; EARLY WATCH 24; RETEST 0)
@@ -200,7 +200,7 @@
 
 ### 21. POLICYBZR — score 67.0
 - Price ₹1226.60; resistance ₹1268.40; breakout distance -3.30%
-- RSI 57.5; RVOL 0.65; RS vs Nifty -4.05%; extension 2.41%; 52W-high room 58.1%
+- RSI 57.5; RVOL 0.65; RS vs Nifty -4.05%; extension 2.41%; 52W-high room 56.9%
 - Daily change +1.62%; gap -0.47%; engine RVOL 0.78; data LAST_AVAILABLE_DAILY_BAR
 - Reference entry ₹1226.60; reference stop ₹1170.30; risk 4.59%
 - 25% potential screen: YES (historical 52-week high distance; not a forecast)
@@ -221,7 +221,7 @@
 
 ### 24. ITC — score 60.0
 - Price ₹296.50; resistance ₹311.20; breakout distance -4.72%
-- RSI 48.1; RVOL 0.97; RS vs Nifty +0.98%; extension -1.20%; 52W-high room 31.7%
+- RSI 48.1; RVOL 0.97; RS vs Nifty +0.98%; extension -1.20%; 52W-high room 30.2%
 - Daily change -2.44%; gap +0.03%; engine RVOL 1.05; data LAST_AVAILABLE_DAILY_BAR
 - Reference entry ₹296.50; reference stop ₹292.20; risk 1.45%
 - 25% potential screen: YES (historical 52-week high distance; not a forecast)
